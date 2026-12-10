@@ -1,1 +1,54 @@
-# MusicGame
+# 星潮回路 · STARWAVE CIRCUIT
+
+《星潮回路》是一款以手机横屏为主的原创四轨节奏游戏。第七环轨城失联后，四位操作员循着残留的旋律寻找归航坐标。
+
+## 开发
+
+需要 Node.js 22+ 和 npm。游客演奏可以直接运行。账号、云存档、排行榜和管理员发布使用 PostgreSQL。
+
+```sh
+npm ci
+cp .env.example .env.local
+npm run migrate
+npm run dev
+```
+
+开发地址为 http://localhost:3000。Web Audio 需要通过用户交互启动。
+
+| 操作 | 触屏 | 键盘 |
+| --- | --- | --- |
+| Tap | 音符抵达底部时点击轨道 | D、F、J、K |
+| Hold | 按到尾端通过判定线 | 持续按键 |
+| Slide | 按住并划向尾端轨道 | 按住起始键，轻按目标键 |
+| Flick | 在判定线附近快速划动 | Shift 加对应轨道键 |
+| 暂停 | 点击舞台左上角 | Escape |
+
+公开仓库地址见 [MusicGame](https://github.com/reikaa0721/MusicGame)。Vercel 正式地址将在部署核验后登记。
+
+## 架构
+
+Next.js App Router 提供游戏客户端和 Node.js Serverless API。React 负责界面和导航，Canvas 负责实时描绘舞台。Web Audio 的 `AudioContext.currentTime` 提供音乐时钟。客户端判定与服务端重放共享同一个 TypeScript 判定器。
+
+PostgreSQL 保存账号、会话、云端成绩、经验、成就和正式谱面。赛前凭证绑定用户与谱面快照，提交时服务器校验输入序列、重算成绩，并在事务内记录凭证消费与积分。请求节流同样由数据库维护。自动化输入仍可能伪造，排行榜采用基础防作弊策略。
+
+配置私有 Vercel Blob 后，正式谱面还会按内容版本写入对象存储。发布和比赛快照由 PostgreSQL 维护。内置音频与场景随部署分发。Service Worker 保存应用资源，选曲界面的离线键下载相应音频。已取得服务器赛前凭证的演奏在网络中断时可排队同步。离线启动的新演奏保留为本地成绩。
+
+## 云端配置
+
+在 Vercel 连接本仓库的 `main` 分支。配置具有免费额度的 PostgreSQL 实例并将连接字符串放入加密环境变量 `DATABASE_URL`。构建与数据库迁移可独立执行。若使用管理员发布，设置预先确定的 `STARWAVE_ADMIN_EMAIL` 后创建对应账号，或以数据库维护操作授予管理员权限。需要谱面归档时将私有 Blob 连接至项目，并配置 `BLOB_READ_WRITE_TOKEN`。
+
+## 测试
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium
+npm run e2e
+```
+
+Playwright 默认检查 http://127.0.0.1:3000，可用 `BASE_URL` 改用指定构建。设置 `TEST_DATABASE_URL` 指向隔离测试库后执行 API 集成测试。测试会创建并移除专用测试账号，并为服务器时限用例修改该账号赛前凭证的时间。
+
+## 素材
+
+音乐由 [原始合成器脚本](scripts/compose.py) 渲染，包含完整的 64 小节结构。角色与封面为项目生成的原创图像。详见 [素材与设计参考](docs/assets.md)。

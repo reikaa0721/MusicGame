@@ -1,0 +1,293 @@
+'use client'
+
+import {useEffect,useRef,useState} from 'react'
+import {AudioClock,loadAudio} from '../lib/audio'
+import {beatTime,timeChart,type Chart} from '../lib/chart'
+import {Judge,type Action,type Result} from '../lib/judge'
+import type {Settings} from '../lib/settings'
+import type {Track} from '../lib/catalog'
+
+type Props = {track:Track; chart:Chart; settings:Settings; finish:(result:Result,replay:Action[])=>void; quit:()=>void; restart:()=>void}
+
+export default function Game({track,chart,settings,finish,quit,restart}:Props) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const hud = useRef<HTMLDivElement>(null)
+  const progress = useRef<HTMLDivElement>(null)
+  const clock = useRef<AudioClock | null>(null)
+  const [status,setStatus] = useState<'ready'|'loading'|'playing'|'paused'|'error'>('ready')
+  const statusRef = useRef(status)
+  const judge = useRef(new Judge(timeChart(chart)))
+  const inputs = useRef<Action[]>([])
+  const resetHolds = useRef<()=>void>(()=>{})
+  const finishRef = useRef(finish)
+  finishRef.current = finish
+
+  function transition(next:typeof status) {
+    statusRef.current = next
+    setStatus(next)
+  }
+  async function play() {
+    transition('loading')
+    try {
+      if (!clock.current) {
+        const {context,buffer} = await loadAudio('/audio/'+track.id+'.mp3')
+        if (!canvas.current) return
+        clock.current = new AudioClock(buffer,context,settings.volume)
+      }
+      await clock.current.play()
+      transition('playing')
+    } catch { transition('error') }
+  }
+  function pause() {
+    if (statusRef.current !== 'playing') return
+    resetHolds.current()
+    clock.current?.pause()
+    transition('paused')
+  }
+  useEffect(()=>{
+    const surface = canvas.current!
+    const ctx = surface.getContext('2d',{alpha:false})!
+    const controls = new Map<number,{lane:number; x:number; y:number; flicked:boolean}>()
+    const keys = ['KeyD','KeyF','KeyJ','KeyK']
+    const keysDown = new Set<string>()
+    const judgeState = judge.current
+    const duration = beatTime(chart.tempo,chart.beats)
+    let raf = 0
+    let width = 0
+    let height = 0
+    let scale = 1
+    let shown = -1
+    let frames = 0
+    let last = 0
+    let slowFrames = 0
+    let budget = settings.quality
+    let completed = false
+    const background = new Image()
+    background.src = '/art/scene-'+track.theme+'.webp'
+    const geometry = () => {
+      const bottom = Math.min(width * .81,height*1.42)
+      return {bottom, horizon:height*.02, line:height*.81, center:width*.5}
+    }
+    function send(input:Action['input'],lane:number,id:number,target?:number) {
+      if (statusRef.current !== 'playing' || !clock.current) return
+      const t = Math.max(inputs.current.at(-1)?.t ?? 0,clock.current.position - settings.offset/1000)
+      const action = {input,lane,t,id,...(target === undefined ? {} : {target})}
+      inputs.current.push(action)
+      judgeState.input(action)
+    }
+    function laneAt(x:number) {
+      const {bottom,center} = geometry()
+      return Math.max(0,Math.min(3,Math.floor((x-center+bottom/2)*4/bottom)))
+    }
+    function plane(lane:number,p:number) {
+      const {bottom,center,horizon,line} = geometry()
+      return [center + (lane-2)*bottom*(.19+.81*p)/4, horizon+(line-horizon)*p]
+    }
+    function across(lane:number,p:number,color:string,thickness:number) {
+      const [x,y] = plane(lane,p)
+      const [end] = plane(lane+1,p)
+      ctx.fillStyle = color
+      ctx.fillRect(x+2,y-thickness*.5,end-x-4,thickness)
+    }
+    function render(now:number) {
+      const rect = surface.getBoundingClientRect()
+      const nextScale = Math.min(devicePixelRatio,[1,1.25,1.55,2][budget] ?? 1)
+      if (width !== rect.width || height !== rect.height || scale !== nextScale) {
+        width = rect.width
+        height = rect.height
+        scale = nextScale
+        surface.width = Math.max(1,Math.round(width*scale))
+        surface.height = Math.max(1,Math.round(height*scale))
+        ctx.setTransform(scale,0,0,scale,0,0)
+      }
+      const time = clock.current?.position ?? 0
+      if (statusRef.current === 'playing') judgeState.advance(time-settings.offset/1000)
+      const visual = time - settings.visual/1000
+      const beat = visual*track.bpm/60
+      if (last && statusRef.current === 'playing' && now-last > 23) slowFrames++
+      last = now
+      if (++frames % 180 === 0) {
+        if (slowFrames > 58 && budget > 0) budget--
+        slowFrames = 0
+      }
+      ctx.fillStyle = '#080819'
+      ctx.fillRect(0,0,width,height)
+      if (background.complete && background.naturalWidth) {
+        ctx.globalAlpha = .25 + (budget ? Math.pow(1-(beat%1+1)%1,4)*.13 : 0)
+        const size = Math.max(width/background.width,height/background.height)
+        ctx.drawImage(background,(width-background.width*size)/2,(height-background.height*size)/2,background.width*size,background.height*size)
+        ctx.globalAlpha = 1
+      }
+      const points = [plane(0,0),plane(4,0),plane(4,1.34),plane(0,1.34)]
+      ctx.beginPath()
+      for (const [x,y] of points) ctx.lineTo(x,y)
+      ctx.closePath()
+      ctx.fillStyle = '#0a0925da'
+      ctx.fill()
+      for (let lane = 0; lane <= 4; lane++) {
+        const [x,y] = plane(lane,0), [end,base] = plane(lane,1.34)
+        ctx.beginPath()
+        ctx.moveTo(x,y)
+        ctx.lineTo(end,base)
+        ctx.strokeStyle = lane===0 || lane===4 ? '#a887ed' : '#71649b80'
+        ctx.stroke()
+      }
+      const approach = 1.8/settings.speed
+      const position = (t:number)=>Math.pow(Math.max(0,1-(t-visual)/approach),1.55)
+      for (let step=Math.ceil(beat); step<=beat+approach*track.bpm/60; step++) {
+        const p = position(step*60/track.bpm)
+        const [x,y] = plane(0,p)
+        const [end] = plane(4,p)
+        ctx.fillStyle = step%4===0 ? '#917bbd40' : '#6a608325'
+        ctx.fillRect(x,y,end-x,1)
+      }
+      for (let index=Math.max(0,judgeState.cursor-24); index<judgeState.notes.length; index++) {
+        const note = judgeState.notes[index]
+        if (note.time-visual > approach) break
+        if (judgeState.state[index] || note.end < visual-.22) continue
+        const p = position(note.time), end = position(note.end)
+        const color = note.kind==='flick' ? '#ff8ebe' : note.kind==='hold' ? '#68f1eb' : note.kind==='slide' ? '#ffbb72' : '#bc9cff'
+        if (note.end > note.time) {
+          const lane = note.kind === 'slide' ? note.to! : note.lane
+          ctx.beginPath()
+          for (const [x,y] of [plane(note.lane+.13,p),plane(note.lane+.87,p),plane(lane+.87,end),plane(lane+.13,end)]) ctx.lineTo(x,y)
+          ctx.closePath()
+          ctx.fillStyle = color+'66'
+          ctx.fill()
+          across(lane,end,color,3)
+        }
+        if (budget>1) {ctx.shadowColor=color; ctx.shadowBlur=12}
+        across(note.lane,p,color,Math.max(2,p*10))
+        ctx.shadowBlur=0
+        if (note.kind==='flick') {
+          const [x,y] = plane(note.lane+.5,p)
+          ctx.fillStyle='#fff0f9'
+          ctx.textAlign='center'
+          ctx.font='bold 16px system-ui'
+          ctx.fillText('↑',x,y-8)
+        }
+      }
+      for (let lane=0;lane<4;lane++) {
+        across(lane,1,'#efe7ff',2)
+        const [x,y]=plane(lane+.5,1.13)
+        ctx.font='600 15px system-ui'
+        ctx.textAlign='center'
+        ctx.fillStyle='#b7a6e2'
+        ctx.fillText('DFJK'[lane],x,y)
+      }
+      const feedback = judgeState.feedback
+      if (feedback && time-feedback.t < .42) {
+        const age = Math.max(0,time-feedback.t)
+        const [x,y] = plane(feedback.lane+.5,1)
+        ctx.globalAlpha=1-age/.42
+        ctx.fillStyle=feedback.grade === 'MISS'?'#ff85a5':'#e5d0ff'
+        ctx.textAlign='center'
+        ctx.font='800 italic 18px system-ui'
+        ctx.fillText(feedback.grade,x,y-22-age*43)
+        if (feedback.grade !== 'MISS') {
+          for (let i=0;i<3+budget*4;i++) {
+            const theta = i*2.399
+            ctx.fillRect(x+Math.cos(theta)*age*170,y+Math.sin(theta)*age*118,2+budget,2+budget)
+          }
+        }
+        ctx.globalAlpha=1
+      }
+      if (hud.current && now-shown > 90) {
+        shown=now
+        const result=judgeState.result()
+        hud.current.textContent=String(result.score).padStart(7,'0')+' · '+judgeState.combo+' COMBO'
+        progress.current?.style.setProperty('--progress',String(Math.min(1,time/duration)))
+      }
+      if (time>=duration && !completed) {
+        completed=true
+        clock.current?.pause()
+        judgeState.advance(duration+1)
+        finishRef.current(judgeState.result(),inputs.current)
+        return
+      }
+      raf=requestAnimationFrame(render)
+    }
+    function pointerDown(e:PointerEvent) {
+      if (statusRef.current !== 'playing') return
+      const rect=surface.getBoundingClientRect()
+      const lane=laneAt(e.clientX-rect.left)
+      controls.set(e.pointerId,{lane,x:e.clientX,y:e.clientY,flicked:false})
+      surface.setPointerCapture(e.pointerId)
+      send('down',lane,e.pointerId)
+    }
+    function pointerMove(e:PointerEvent) {
+      const current=controls.get(e.pointerId)
+      if (!current) return
+      const lane=laneAt(e.clientX-surface.getBoundingClientRect().left)
+      if (lane!==current.lane) send('move',current.lane,e.pointerId,lane)
+      if (!current.flicked && Math.hypot(e.clientX-current.x,e.clientY-current.y)>23) {
+        send('flick',current.lane,e.pointerId)
+        current.flicked=true
+      }
+    }
+    function pointerUp(e:PointerEvent) {
+      const current=controls.get(e.pointerId)
+      if (current) send('up',current.lane,e.pointerId)
+      controls.delete(e.pointerId)
+    }
+    function keyDown(e:KeyboardEvent) {
+      if (e.code==='Escape') {pause();return}
+      const lane=keys.indexOf(e.code)
+      if (lane<0 || e.repeat || statusRef.current!=='playing') return
+      e.preventDefault()
+      keysDown.add(e.code)
+      if (!e.shiftKey) for (const id of judgeState.active.keys()) if (id<0 && id!==-1-lane) send('move',-1-id,id,lane)
+      send(e.shiftKey?'flick':'down',lane,-1-lane)
+    }
+    function keyUp(e:KeyboardEvent) {
+      const lane=keys.indexOf(e.code)
+      if (lane<0) return
+      keysDown.delete(e.code)
+      send('up',lane,-1-lane)
+    }
+    resetHolds.current=()=>{
+      for (const [id,pointer] of controls) send('up',pointer.lane,id)
+      for (const key of keysDown) {
+        const lane=keys.indexOf(key)
+        send('up',lane,-1-lane)
+      }
+      controls.clear()
+      keysDown.clear()
+    }
+    function hidden() {if (document.hidden) pause()}
+    const portrait=matchMedia('(orientation: portrait) and (max-width: 750px)')
+    function rotated() {if (portrait.matches) pause()}
+    surface.addEventListener('pointerdown',pointerDown)
+    surface.addEventListener('pointermove',pointerMove)
+    surface.addEventListener('pointerup',pointerUp)
+    surface.addEventListener('pointercancel',pointerUp)
+    surface.addEventListener('lostpointercapture',pointerUp)
+    window.addEventListener('keydown',keyDown)
+    window.addEventListener('keyup',keyUp)
+    window.addEventListener('blur',pause)
+    document.addEventListener('visibilitychange',hidden)
+    portrait.addEventListener('change',rotated)
+    raf=requestAnimationFrame(render)
+    return ()=>{
+      cancelAnimationFrame(raf)
+      clock.current?.dispose()
+      clock.current=null
+      surface.removeEventListener('pointerdown',pointerDown)
+      surface.removeEventListener('pointermove',pointerMove)
+      surface.removeEventListener('pointerup',pointerUp)
+      surface.removeEventListener('pointercancel',pointerUp)
+      surface.removeEventListener('lostpointercapture',pointerUp)
+      window.removeEventListener('keydown',keyDown)
+      window.removeEventListener('keyup',keyUp)
+      window.removeEventListener('blur',pause)
+      document.removeEventListener('visibilitychange',hidden)
+      portrait.removeEventListener('change',rotated)
+    }
+  },[chart,settings,track])
+  return <section className="stage" aria-label="游戏舞台">
+    <canvas ref={canvas} aria-label="四轨节奏游玩区域"/>
+    <div className="game-top"><button onClick={status==='playing'?pause:quit}>{status==='playing'?'Ⅱ 暂停':'‹ 退出'}</button><div><b>{track.name}</b><small>{track.title}</small></div><div ref={hud} className="game-hud">0000000 · 0 COMBO</div></div>
+    <div ref={progress} className="game-progress"/>
+    {status!=='playing'&&<div className="stage-overlay"><div><p className="eyebrow">STARWAVE CIRCUIT</p><h2>{status==='paused'?'讯号已暂停':status==='loading'?'正在加载音频':status==='error'?'音频连接失败':track.name}</h2>{status==='ready'&&<p>音符到达判定线时触击 · 键盘 D F J K</p>}<div className="button-line">{status!=='loading'&&<button className="primary" onClick={play}>{status==='paused'?'继续游玩':status==='error'?'重新加载':'启动演奏'} <span>↗</span></button>}{status==='paused'&&<button onClick={restart}>重新开始</button>}<button onClick={quit}>返回</button></div></div></div>}
+  </section>
+}

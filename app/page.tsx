@@ -1,0 +1,219 @@
+'use client'
+import {useEffect,useRef,useState,type CSSProperties,type FormEvent} from 'react'
+import {characters,difficulties,palettes,tracks,type Track} from '../lib/catalog'
+import {chartFor,parseChart,type Chart} from '../lib/chart'
+import {defaults,type Settings} from '../lib/settings'
+import type {Action,Result} from '../lib/judge'
+import {achievements,earned,type Profile,type RecordEntry} from '../lib/profile'
+import Game from './game'
+import Editor from './editor'
+import Calibration from './calibration'
+
+type Screen='opening'|'home'|'library'|'characters'|'game'|'result'|'settings'|'profile'|'board'|'tutorial'|'editor'
+type Local={records:{[key:string]:RecordEntry};xp:number;plays:number;achievements:string[]}
+const initial:Local={records:{},xp:0,plays:0,achievements:[]}
+const title:Partial<Record<Screen,[string,string]>>={
+  library:['曲库','SONG SELECT'],characters:['回路档案','OPERATOR ARCHIVE'],settings:['系统设置','SYSTEM SETTINGS'],profile:['个人档案','PLAYER PROFILE'],board:['全球排名','GLOBAL RANKING'],tutorial:['基本演奏','TRAINING'],editor:['谱面工坊','CHART WORKSHOP'],result:['演奏完成','SIGNAL RECOVERED']
+}
+function Logo({size=39}:{size?:number}) {
+  return <svg viewBox="0 0 64 64" width={size} height={size} fill="none" aria-hidden="true"><path d="M32 3l8 20 21 9-21 8-8 21-8-21L3 32l21-9 8-20Z" stroke="currentColor" strokeWidth="2"/><path d="M32 14l4.5 13.5L50 32l-13.5 4.5L32 50l-4.5-13.5L14 32l13.5-4.5L32 14Z" fill="currentColor"/><path d="M12 15 51 49M50 14 13 50" stroke="currentColor" opacity=".5"/></svg>
+}
+async function api(path:string,body?:unknown,method=body===undefined?'GET':'POST') {
+  const response=await fetch('/api/'+path,{method,...(body===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(body)})})
+  const data=await response.json()
+  if (!response.ok) throw Object.assign(new Error(data.error || '云端服务暂不可用'),{status:response.status})
+  return data
+}
+function read<T>(key:string,fallback:T):T {
+  try {return JSON.parse(localStorage.getItem(key)??'null') ?? fallback} catch {return fallback}
+}
+type Pending={ticket:string;actions:Action[];offset:number}
+export default function Page() {
+  const [screen,setScreen]=useState<Screen>('opening')
+  const [ready,setReady]=useState(false)
+  const [settings,setSettings]=useState<Settings>(defaults)
+  const [track,setTrack]=useState(tracks[0])
+  const [difficulty,setDifficulty]=useState(0)
+  const [operator,setOperator]=useState(0)
+  const [local,setLocal]=useState(initial)
+  const [profile,setProfile]=useState<Profile|null>(null)
+  const [result,setResult]=useState<Result|null>(null)
+  const [message,setMessage]=useState('')
+  const [run,setRun]=useState<{chart:Chart;id:number;trial:boolean;back:Screen}|null>(null)
+  const [ranking,setRanking]=useState<{name:string;score:number;rank:string}[]>([])
+  const [rankingStatus,setRankingStatus]=useState('')
+  const [register,setRegister]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const ticket=useRef<Promise<string|undefined>|null>(null)
+  const carousel=useRef<HTMLDivElement>(null)
+  const activeTheme=screen==='characters'?operator:screen==='library'||screen==='result'?track.theme:settings.theme
+  const key=track.id+':'+difficulty
+  const best=profile?.records[key]&&profile.records[key].score>=(local.records[key]?.score??0)?profile.records[key]:local.records[key]
+
+  async function sync() {
+    for (const pending of read<Pending[]>('starwave-pending',[])) {
+      try {await api('scores',pending)}
+      catch (error) {if (error instanceof TypeError || Number((error as {status?:number}).status)>=500) return}
+      localStorage.setItem('starwave-pending',JSON.stringify(read<Pending[]>('starwave-pending',[]).filter(item=>item.ticket!==pending.ticket)))
+    }
+    try {setProfile((await api('me')).profile)} catch {}
+  }
+  useEffect(()=>{
+    setReady(true)
+    setSettings({...defaults,...read('starwave-settings',{})})
+    setLocal(read('starwave-local',initial))
+    void sync()
+    const online=()=>void sync()
+    window.addEventListener('online',online)
+    if ('serviceWorker' in navigator && process.env.NODE_ENV==='production') void navigator.serviceWorker.register('/sw.js').catch(()=>{})
+    return ()=>window.removeEventListener('online',online)
+  },[])
+  useEffect(()=>{
+    if (screen!=='board') return
+    let current=true
+    setRankingStatus('正在读取排行榜…')
+    setRanking([])
+    api('board?track='+track.id+'&difficulty='+difficulty).then(data=>{
+      if (current) {setRanking(data.entries);setRankingStatus(data.entries.length?'':'暂无已验证成绩')}
+    }).catch(error=>{if(current)setRankingStatus(error.message)})
+    return ()=>{current=false}
+  },[screen,track,difficulty])
+  useEffect(()=>{
+    if(screen==='library') carousel.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'center'})
+  },[screen,track])
+
+  function go(next:Screen) {setMessage('');setScreen(next)}
+  function saveSettings(next:Settings) {setSettings(next);localStorage.setItem('starwave-settings',JSON.stringify(next))}
+  function choose(delta:number) {setTrack(tracks[(tracks.indexOf(track)+delta+tracks.length)%tracks.length])}
+  async function begin(chart=chartFor(track,difficulty),trial=false,back:Screen='library') {
+    if(busy)return
+    setBusy(true)
+    const revision=(run?.id??0)+1
+    ticket.current=null
+    void import('../lib/audio').then(({loadAudio})=>loadAudio('/audio/'+track.id+'.mp3')).catch(()=>{})
+    const selected='?track='+track.id+'&difficulty='+difficulty
+    if(!trial&&navigator.onLine) {
+      const response=await (profile?api('runs',{track:track.id,difficulty}):api('charts'+selected)).catch(()=>null)
+      if(response?.chart) {
+        chart=parseChart(response.chart)
+        localStorage.setItem('starwave-chart-'+key,JSON.stringify(chart))
+      }
+      if(response?.ticket)ticket.current=Promise.resolve(response.ticket)
+    }
+    if(!trial&&!ticket.current&&!navigator.onLine) chart=read('starwave-chart-'+key,chart)
+    setRun({chart,id:revision,trial,back})
+    go('game')
+    setBusy(false)
+  }
+  async function finish(next:Result,actions:Action[]) {
+    setResult(next)
+    go('result')
+    if (run?.trial) return
+    const previous=read('starwave-local',initial)
+    const plays=previous.plays+1
+    const snapshot={records:{...previous.records,[key]:next.score>=(previous.records[key]?.score??0)?next:previous.records[key]},xp:previous.xp+10+Math.round(next.accuracy*90),plays,achievements:[...new Set([...previous.achievements,...earned(plays,next.combo,next.accuracy)])]}
+    setLocal(snapshot)
+    localStorage.setItem('starwave-local',JSON.stringify(snapshot))
+    const runTicket=await ticket.current
+    if (!runTicket) return
+    const pending={ticket:runTicket,actions,offset:settings.offset}
+    try {
+      const reply=await api('scores',pending)
+      setProfile(reply.profile)
+      setMessage('成绩已验证并同步')
+    } catch(error) {
+      if (error instanceof TypeError || Number((error as {status?:number}).status)>=500) {
+        localStorage.setItem('starwave-pending',JSON.stringify([...read<Pending[]>('starwave-pending',[]),pending]))
+        setMessage('成绩已加入同步队列')
+      } else setMessage((error as Error).message)
+    }
+  }
+  async function auth(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data=Object.fromEntries(new FormData(event.currentTarget))
+    setBusy(true)
+    try {const response=await api(register?'register':'login',data);setProfile(response.profile);setMessage('云存档已连接')}
+    catch(error){setMessage((error as Error).message)}
+    finally{setBusy(false)}
+  }
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) {await document.exitFullscreen();return}
+      await document.documentElement.requestFullscreen()
+      const orientation=screenOrientation()
+      if(orientation?.lock) await orientation.lock('landscape').catch(()=>{})
+    } catch {setMessage('可将游戏添加到主屏幕，再横握设备游玩')}
+  }
+  function screenOrientation(){return window.screen.orientation as ScreenOrientation & {lock?:(mode:string)=>Promise<void>}}
+  async function download() {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {setMessage('离线组件正在初始化，请刷新后重试');return}
+    try {
+      const cache=await caches.open('starwave-downloads-v1')
+      await cache.add('/audio/'+track.id+'.mp3')
+      const data=await api('charts?track='+track.id+'&difficulty='+difficulty).catch(()=>null)
+      localStorage.setItem('starwave-chart-'+key,JSON.stringify(data?.chart??chartFor(track,difficulty)))
+      setMessage(track.name+' 已可离线演奏')
+    } catch {setMessage('离线下载失败，请检查网络或剩余空间')}
+  }
+
+  return <main className={'shell screen-'+screen} style={{'--accent':palettes[activeTheme],'--scene':`url("/art/scene-${activeTheme}.webp")`} as CSSProperties}>
+    <div className="ambient" aria-hidden="true"/><div className="grain" aria-hidden="true"/>
+    {screen==='opening'&&<section className="opening">
+      <div className="orbit orbit-one"/><div className="orbit orbit-two"/>
+      <Logo size={82}/><div className="opening-logo"><p>星 潮 回 路</p><h1>STARWAVE<br/>CIRCUIT</h1></div>
+      <button className="primary" disabled={!ready} onClick={()=>go('home')}>进入回路 <span>↗</span></button>
+      <p className="eyebrow">ORIGINAL RHYTHM GAME</p>
+    </section>}
+    {screen==='home'&&<>
+      <header className="home-head"><div className="wordmark"><Logo/><div><b>STARWAVE</b><small>C I R C U I T</small></div></div><div className="top-actions"><button onClick={()=>go('profile')}>◈ <span>{profile?.name??'游客档案'}</span></button><button onClick={()=>go('settings')} aria-label="设置">⚙</button></div></header>
+      <div className="hero-art"/><div className="hero-orbit" aria-hidden="true"/>
+      <section className="hero-copy">
+        <p className="eyebrow signal"><span/> 第七环轨 · 讯号已接通</p>
+        <h1>星潮<span>回路</span></h1><div className="hero-en">STARWAVE <i>CIRCUIT</i></div>
+        <p className="hero-description">在环轨城的长夜里，<br/>用演奏找回失落的讯号。</p>
+        <button className="primary launch" onClick={()=>go('library')}>开始演奏 <span>↗</span></button>
+      </section>
+      <button className="operator-label" onClick={()=>{setOperator(settings.theme);go('characters')}}><span>{characters[settings.theme].alias} / {characters[settings.theme].job}</span><b>{characters[settings.theme].name} ↗</b></button>
+      <nav className="dock" aria-label="游戏功能">
+        {([['characters','◈','回路档案'],['tutorial','▷','新手训练'],['board','≋','全球排名'],['editor','⌖','谱面工坊']] as const).map(([page,icon,label])=><button key={page} onClick={()=>go(page)}><span>{icon}</span>{label}</button>)}
+      </nav>
+    </>}
+    {title[screen]&&<header className="page-head"><button onClick={()=>go(screen==='result'?(run?.back??'library'):'home')} aria-label="返回">‹</button><div><div className="eyebrow">{title[screen][1]}</div><h1>{title[screen][0]}</h1></div><Logo/></header>}
+    {screen==='library'&&<section className="library inner">
+      <div className="song-focus">
+        <div className="album"><img src={'/art/'+track.id+'.webp'} alt={track.title+'封面'}/><span>{track.genre}</span></div>
+        <div className="song-meta"><p className="eyebrow">{track.bpm} BPM · {Math.floor(track.beats*60/track.bpm/60)}:{String(Math.floor(track.beats*60/track.bpm)%60).padStart(2,'0')}</p><h2>{track.name}</h2><p>{track.title}</p>
+        <div className="difficulty">{difficulties.map((label,index)=><button key={label} aria-pressed={index===difficulty} onClick={()=>setDifficulty(index)}><b>{label}</b><small>Lv. {index*4+3+Math.round((track.bpm-100)/40)}</small></button>)}</div>
+        <div className="record">PERSONAL BEST <b>{best?String(best.score).padStart(7,'0')+' · '+best.rank:'—'}</b></div>
+        <div className="button-line"><button className="primary" disabled={busy} onClick={()=>void begin()}>{busy?'正在连接':'演奏'} <span>↗</span></button><button onClick={()=>void download()}>↓ 离线</button></div>
+        <div className="notice" aria-live="polite">{message}</div>
+        </div>
+      </div>
+      <div className="selector"><button aria-label="上一首" onClick={()=>choose(-1)}>‹</button><div className="carousel" ref={carousel} role="tablist" aria-label="歌曲">{tracks.map(song=><button key={song.id} role="tab" aria-selected={song===track} onClick={()=>setTrack(song)}><img src={'/art/'+song.id+'.webp'} alt=""/><span>{song.name}</span></button>)}</div><button aria-label="下一首" onClick={()=>choose(1)}>›</button></div>
+    </section>}
+    {screen==='characters'&&<section className="archive inner"><div className="archive-art"/><article><p className="eyebrow">{characters[operator].alias} / {characters[operator].job}</p><h2>{characters[operator].name}</h2><p>{characters[operator].bio}</p><div className="button-line">{characters.map((character,index)=><button aria-pressed={operator===index} key={character.alias} onClick={()=>setOperator(index)}>{character.name}</button>)}</div><button className="primary" onClick={()=>{saveSettings({...settings,theme:operator});setMessage('主界面已切换')}}>设为主界面 <span>↗</span></button><p className="notice">{message}</p></article></section>}
+    {screen==='game'&&run&&<Game key={run.id} track={track} chart={run.chart} settings={settings} finish={(next,actions)=>void finish(next,actions)} quit={()=>go(run.back)} restart={()=>begin(run.chart,run.trial,run.back)}/>}
+    {screen==='result'&&result&&<section className="results inner"><div className="rank-emblem"><span>{result.rank}</span></div><div className="result-info"><p className="eyebrow">{track.name} · {run?.trial?'练习':difficulties[difficulty]}</p><h2>{String(result.score).padStart(7,'0')}</h2><p>{(result.accuracy*100).toFixed(2)}% 准确率 · {result.combo} 最大连击</p><div className="judgments">{Object.entries(result.counts).map(([grade,count])=><div key={grade}><small>{grade}</small><strong>{count}</strong></div>)}</div><div className="button-line"><button className="primary" onClick={()=>run&&begin(run.chart,run.trial,run.back)}>再演奏一次 <span>↗</span></button><button onClick={()=>go(run?.back??'library')}>返回</button></div><p className="notice" aria-live="polite">{message}</p></div></section>}
+    {screen==='settings'&&<section className="panel inner settings">
+      <div className="field-list">
+        {([['volume','音乐音量',0,1,.01,'%'],['offset','输入偏移',-250,250,1,'ms'],['visual','视觉偏移',-250,250,1,'ms'],['speed','下落速度',.65,2.25,.05,'×']] as const).map(([name,label,min,max,step,unit])=><label key={name}>{label}<input type="range" min={min} max={max} step={step} value={settings[name]} onChange={e=>saveSettings({...settings,[name]:Number(e.target.value)})}/><output>{name==='volume'?Math.round(settings[name]*100):settings[name]}{unit}</output></label>)}
+        <label>画质<select value={settings.quality} onChange={e=>saveSettings({...settings,quality:Number(e.target.value)})}>{['低','中','高','极致'].map((label,index)=><option key={label} value={index}>{label}</option>)}</select></label>
+        <div className="button-line"><button onClick={()=>void fullscreen()}>切换全屏</button><button onClick={()=>saveSettings({...defaults,theme:settings.theme})}>重置设置</button></div>
+        <p className="notice">{message}</p>
+      </div><Calibration onApply={offset=>saveSettings({...settings,offset})}/>
+    </section>}
+    {screen==='profile'&&<section className="panel inner profile">
+      <div><p className="eyebrow">{profile?'CLOUD SAVE':'GUEST SAVE'}</p><h2>{profile?.name??'游客'}</h2><p>等级 {1+Math.floor((profile?.xp??local.xp)/400)} · {profile?.xp??local.xp} XP · {profile?.plays??local.plays} 次演奏</p><h3>成就</h3><ul className="achievements">{achievements.map(([id,name,hint])=><li key={id} className={(profile?.achievements??local.achievements).includes(id)?'unlocked':''}><b>◈ {name}</b><small>{hint}</small></li>)}</ul></div>
+      <div>{profile?<form onSubmit={async e=>{e.preventDefault();try{const data=await api('profile',Object.fromEntries(new FormData(e.currentTarget)),'PATCH');setProfile(data.profile);setMessage('档案已保存')}catch(error){setMessage((error as Error).message)}}}><label>公开昵称<input name="name" defaultValue={profile.name} maxLength={20} required/></label><div className="button-line"><button className="primary">保存昵称</button><button type="button" onClick={async()=>{try{await api('logout',{});setProfile(null);setMessage('已登出')}catch(error){setMessage((error as Error).message)}}}>登出</button></div></form>:<form onSubmit={auth}>
+        {register&&<label>公开昵称<input name="name" maxLength={20} required/></label>}
+        <label>电子邮箱<input name="email" type="email" required autoComplete="email"/></label>
+        <label>密码<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={register?'new-password':'current-password'}/></label>
+        <div className="button-line"><button className="primary" disabled={busy}>{register?'建立账号':'连接云存档'}</button><button type="button" onClick={()=>setRegister(!register)}>{register?'已有账号':'注册'}</button></div>
+      </form>}<p className="notice" aria-live="polite">{message}</p></div>
+    </section>}
+    {screen==='board'&&<section className="panel inner leaderboard"><div className="button-line"><select aria-label="排行榜曲目" value={track.id} onChange={e=>setTrack(tracks.find(song=>song.id===e.target.value)!)}>{tracks.map(song=><option key={song.id} value={song.id}>{song.name}</option>)}</select><select aria-label="排行榜难度" value={difficulty} onChange={e=>setDifficulty(Number(e.target.value))}>{difficulties.map((level,index)=><option key={level} value={index}>{level}</option>)}</select></div><p role="status">{rankingStatus}</p><ol>{ranking.map((entry,index)=><li key={index}><b>{String(index+1).padStart(2,'0')}</b><span>{entry.name}</span><strong>{entry.score.toLocaleString()} · {entry.rank}</strong></li>)}</ol></section>}
+    {screen==='tutorial'&&<section className="panel inner tutorial"><div className="training-grid">{[['TAP','到达判定线时，按下对应轨道。','●'],['HOLD','持续按住，等尾端穿过判定线。','━'],['SLIDE','按住并划向终点轨道。键盘按住起始键，再按目标键。','↝'],['FLICK','按住触点后快速划动。键盘按 Shift 加轨道键。','↑']].map(([name,tip,icon])=><article key={name}><i>{icon}</i><b>{name}</b><p>{tip}</p></article>)}</div><button className="primary" onClick={()=>begin({tempo:[{beat:0,bpm:track.bpm}],beats:28,notes:[{beat:4,lane:0,kind:'tap'},{beat:6,lane:1,kind:'tap'},{beat:8,lane:2,kind:'hold',length:2},{beat:12,lane:2,kind:'slide',to:3,length:2},{beat:16,lane:0,kind:'flick'},{beat:20,lane:1,kind:'tap'},{beat:20,lane:2,kind:'tap'}]},true,'tutorial')}>开始练习 <span>↗</span></button></section>}
+    {screen==='editor'&&<Editor track={track} setTrack={setTrack} difficulty={difficulty} setDifficulty={setDifficulty} administrator={profile?.role==='admin'} onPublish={chart=>api('charts',{track:track.id,difficulty,chart}).then(()=>{})} onTest={chart=>begin(chart,true,'editor')}/>}
+    <aside className="rotate"><Logo size={76}/><p className="eyebrow">STARWAVE CIRCUIT</p><h2>横握设备，接入回路</h2><p>旋转手机以进入横屏。</p></aside>
+  </main>
+}
