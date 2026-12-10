@@ -12,6 +12,7 @@ export class Judge {
   cursor = 0
   state: (Grade | undefined)[]
   active = new Map<number,{index:number; grade:Grade; moved:boolean}>()
+  private heldIndices = new Set<number>()
   counts = {PERFECT:0, GREAT:0, GOOD:0, MISS:0}
   combo = 0
   bestCombo = 0
@@ -26,17 +27,30 @@ export class Judge {
     this.feedback = {grade:result, lane:this.notes[index].lane, t}
   }
   advance(t:number) {
-    for (const [id, hold] of this.active) {
-      const note = this.notes[hold.index]
-      if (t >= note.end) {
-        this.resolve(hold.index, note.kind === 'slide' && !hold.moved ? 'MISS' : hold.grade, note.end)
-        this.active.delete(id)
+    for (;;) {
+      const index = this.cursor
+      const deadline = index < this.notes.length ? this.notes[index].time + windowSeconds : Infinity
+      let endingId:number|undefined
+      let endingTime=Infinity
+      for (const [id,hold] of this.active) {
+        const end=this.notes[hold.index].end
+        if (end<=t && end<endingTime) {
+          endingTime=end
+          endingId=id
+        }
       }
-    }
-    const held = new Set([...this.active.values()].map(hold=>hold.index))
-    while (this.cursor < this.notes.length && t - this.notes[this.cursor].time > windowSeconds) {
-      if (!held.has(this.cursor)) this.resolve(this.cursor,'MISS',t)
-      this.cursor++
+      if (endingId!==undefined && endingTime<=deadline) {
+        const hold=this.active.get(endingId)!
+        const note=this.notes[hold.index]
+        this.resolve(hold.index,note.kind==='slide'&&!hold.moved?'MISS':hold.grade,endingTime)
+        this.heldIndices.delete(hold.index)
+        this.active.delete(endingId)
+      } else if (deadline<t) {
+        if (!this.heldIndices.has(index)) this.resolve(index,'MISS',deadline)
+        this.cursor++
+      } else {
+        break
+      }
     }
   }
   input(action:Action) {
@@ -48,6 +62,7 @@ export class Judge {
       if (input === 'move' && target === note.to) hold.moved = true
       if (input === 'up') {
         this.resolve(hold.index, t >= note.end - .085 && (note.kind !== 'slide' || hold.moved) ? hold.grade : 'MISS', t)
+        this.heldIndices.delete(hold.index)
         this.active.delete(id)
       }
       return
@@ -59,14 +74,17 @@ export class Judge {
       const note = this.notes[index]
       if (note.time > t + windowSeconds) break
       const difference = Math.abs(t - note.time)
-      if (note.lane !== lane || this.state[index] || difference > delta || (note.kind === 'flick') !== (input === 'flick') || [...this.active.values()].some(value => value.index === index)) continue
+      if (note.lane !== lane || this.state[index] || difference > delta || (note.kind === 'flick') !== (input === 'flick') || this.heldIndices.has(index)) continue
       chosen = index
       delta = difference
     }
     if (chosen === -1) return
     const result = grade(delta)
     const note = this.notes[chosen]
-    if (note.kind === 'hold' || note.kind === 'slide') this.active.set(id,{index:chosen,grade:result,moved:false})
+    if (note.kind === 'hold' || note.kind === 'slide') {
+      this.heldIndices.add(chosen)
+      this.active.set(id,{index:chosen,grade:result,moved:false})
+    }
     else this.resolve(chosen,result,t)
   }
   result() {

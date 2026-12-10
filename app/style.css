@@ -172,3 +172,16 @@ input[type=file][hidden]{display:none}
  .archive article>p:not(.eyebrow){margin-bottom:7px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;scroll-behavior:auto!important}}
+.opening{position:relative}
+.orbit{pointer-events:none}
+.screen-game .game-top>div:nth-child(2){position:absolute;left:50%;transform:translateX(-50%);text-align:center}
+.game-hud{padding:.45em .75em;border-bottom:1px solid var(--accent);background:#100922a8;letter-spacing:.045em}
+.screen-game .game-top button{clip-path:polygon(0 0,100% 0,100% 73%,87% 100%,0 100%);border-color:#b08fdd75}
+.rank-emblem span{animation:rank-in .72s cubic-bezier(.17,.75,.25,1.38) both}
+.rank-emblem::after{animation:rank-rotate 18s linear infinite}
+.judgments div{animation:emerge .5s both;animation-delay:calc(.1s + var(--i,0) * .07s)}
+.judgments div:nth-child(2){--i:1}
+.judgments div:nth-child(3){--i:2}
+.judgments div:nth-child(4){--i:3}
+@keyframes rank-in{from{transform:scale(.48);opacity:0;filter:blur(8px)}to{transform:scale(1);opacity:1;filter:blur(0)}}
+@keyframes rank-rotate{from{transform:rotate(45deg) scale(.9)}to{transform:rotate(405deg) scale(.9)}}

@@ -14,6 +14,7 @@ export default function Editor({track,setTrack,difficulty,setDifficulty,administ
   const [target,setTarget]=useState(1)
   const [message,setMessage]=useState('')
   const [bpm,setBpm]=useState(track.bpm)
+  const [multiplier,setMultiplier]=useState(1)
   const [wave,setWave]=useState<AudioBuffer|null>(null)
   const audio=useRef<HTMLAudioElement>(null)
   const display=useRef<HTMLCanvasElement>(null)
@@ -71,6 +72,9 @@ export default function Editor({track,setTrack,difficulty,setDifficulty,administ
       <input aria-label="BPM" type="number" min="40" max="350" value={bpm} onChange={e=>setBpm(Number(e.target.value))}/>
       <button onClick={()=>{try{setChart(parseChart({...chart,tempo:[...chart.tempo.filter(point=>point.beat!==start),{beat:start,bpm}].sort((a,b)=>a.beat-b.beat)}));setMessage('已应用 BPM')}catch(error){setMessage((error as Error).message)}}}>本段 BPM</button>
       {start>0&&<button onClick={()=>setChart({...chart,tempo:chart.tempo.filter(point=>point.beat!==start)})}>清除 BPM</button>}
+      <input aria-label="本段变速倍率" type="number" min=".5" max="2" step=".05" value={multiplier} onChange={e=>setMultiplier(Number(e.target.value))}/>
+      <button onClick={()=>{try{const scroll=chart.scroll??[{beat:0,multiplier:1}];setChart(parseChart({...chart,scroll:[...scroll.filter(point=>point.beat!==start),{beat:start,multiplier}].sort((a,b)=>a.beat-b.beat)}));setMessage('已应用变速')}catch(error){setMessage((error as Error).message)}}}>本段变速</button>
+      {start>0&&<button onClick={()=>setChart({...chart,scroll:chart.scroll?.filter(point=>point.beat!==start)})}>清除变速</button>}
     </div>
     <div className="editor-timeline"><button aria-label="上一段" disabled={start===0} onClick={()=>setStart(start-interval)}>‹</button><span>{start+1}–{Math.min(start+interval,chart.beats)} 拍</span><input aria-label="时间轴" type="range" min={0} max={Math.max(0,Math.floor((chart.beats-1)/interval))} value={start/interval} onChange={e=>setStart(Number(e.target.value)*interval)}/><button aria-label="下一段" disabled={start+interval>=chart.beats} onClick={()=>setStart(start+interval)}>›</button><button onClick={async()=>{try{const {buffer}=await loadAudio(url);setWave(buffer);if(audio.current){audio.current.currentTime=beatTime(chart.tempo,start);await audio.current.play()}}catch{setMessage('试听失败')}}}>试听此段</button><button onClick={()=>audio.current?.pause()}>停止</button></div>
     <audio ref={audio} src={url} preload="none"/>

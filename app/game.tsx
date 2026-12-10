@@ -2,10 +2,10 @@
 
 import {useEffect,useRef,useState} from 'react'
 import {AudioClock,loadAudio} from '../lib/audio'
-import {beatTime,timeChart,type Chart} from '../lib/chart'
+import {beatTime,scrollClock,timeBeat,timeChart,type Chart} from '../lib/chart'
 import {Judge,type Action,type Result} from '../lib/judge'
 import type {Settings} from '../lib/settings'
-import type {Track} from '../lib/catalog'
+import {palettes,type Track} from '../lib/catalog'
 
 type Props = {track:Track; chart:Chart; settings:Settings; finish:(result:Result,replay:Action[])=>void; quit:()=>void; restart:()=>void}
 
@@ -49,6 +49,11 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
     const ctx = surface.getContext('2d',{alpha:false})!
     const controls = new Map<number,{lane:number; x:number; y:number; flicked:boolean}>()
     const keys = ['KeyD','KeyF','KeyJ','KeyK']
+    const distance=scrollClock(chart)
+    const accent=palettes[track.theme]
+    const touch=matchMedia('(pointer: coarse)').matches
+    const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches
+    const lanePulse=[-10,-10,-10,-10]
     const keysDown = new Set<string>()
     const judgeState = judge.current
     const duration = beatTime(chart.tempo,chart.beats)
@@ -72,6 +77,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       if (statusRef.current !== 'playing' || !clock.current) return
       const t = Math.max(inputs.current.at(-1)?.t ?? 0,clock.current.position - settings.offset/1000)
       const action = {input,lane,t,id,...(target === undefined ? {} : {target})}
+      if (input==='down'||input==='flick')lanePulse[lane]=clock.current.position
       inputs.current.push(action)
       judgeState.input(action)
     }
@@ -101,9 +107,12 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
         ctx.setTransform(scale,0,0,scale,0,0)
       }
       const time = clock.current?.position ?? 0
+      if (statusRef.current === 'playing' && clock.current?.state!=='running') pause()
       if (statusRef.current === 'playing') judgeState.advance(time-settings.offset/1000)
       const visual = time - settings.visual/1000
-      const beat = visual*track.bpm/60
+      const beat = timeBeat(chart.tempo,visual)
+      const pulse=Math.pow(1-(beat%1+1)%1,4)
+      const intense=[2,4,6].includes(Math.floor(beat/32))
       if (last && statusRef.current === 'playing' && now-last > 23) slowFrames++
       last = now
       if (++frames % 180 === 0) {
@@ -113,29 +122,47 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       ctx.fillStyle = '#080819'
       ctx.fillRect(0,0,width,height)
       if (background.complete && background.naturalWidth) {
-        ctx.globalAlpha = .25 + (budget ? Math.pow(1-(beat%1+1)%1,4)*.13 : 0)
+        ctx.globalAlpha = .29 + (budget&&!reduceMotion ? pulse*(intense?.18:.08) : 0)
         const size = Math.max(width/background.width,height/background.height)
         ctx.drawImage(background,(width-background.width*size)/2,(height-background.height*size)/2,background.width*size,background.height*size)
         ctx.globalAlpha = 1
+      }
+      if (budget&&!reduceMotion) {
+        const edge=ctx.createLinearGradient(0,0,width,0)
+        edge.addColorStop(0,accent)
+        edge.addColorStop(.23,'transparent')
+        edge.addColorStop(.77,'transparent')
+        edge.addColorStop(1,accent)
+        ctx.globalAlpha=pulse*(intense?.22:.09)
+        ctx.fillStyle=edge
+        ctx.fillRect(0,0,width,height)
+        ctx.globalAlpha=1
       }
       const points = [plane(0,0),plane(4,0),plane(4,1.34),plane(0,1.34)]
       ctx.beginPath()
       for (const [x,y] of points) ctx.lineTo(x,y)
       ctx.closePath()
-      ctx.fillStyle = '#0a0925da'
+      const runway=ctx.createLinearGradient(0,0,0,height)
+      runway.addColorStop(0,'#170b31c7')
+      runway.addColorStop(.7,'#0f0d29ee')
+      runway.addColorStop(1,'#1d1235ec')
+      ctx.fillStyle = runway
       ctx.fill()
       for (let lane = 0; lane <= 4; lane++) {
         const [x,y] = plane(lane,0), [end,base] = plane(lane,1.34)
         ctx.beginPath()
         ctx.moveTo(x,y)
         ctx.lineTo(end,base)
-        ctx.strokeStyle = lane===0 || lane===4 ? '#a887ed' : '#71649b80'
+        ctx.strokeStyle = lane===0 || lane===4 ? accent : '#8374af85'
         ctx.stroke()
       }
       const approach = 1.8/settings.speed
-      const position = (t:number)=>Math.pow(Math.max(0,1-(t-visual)/approach),1.55)
-      for (let step=Math.ceil(beat); step<=beat+approach*track.bpm/60; step++) {
-        const p = position(step*60/track.bpm)
+      const here=distance(visual)
+      const position=(t:number)=>Math.pow(Math.max(0,1-(distance(t)-here)/approach),1.55)
+      const lastBeat=Math.ceil(timeBeat(chart.tempo,visual+approach*2))
+      for (let step=Math.max(0,Math.ceil(beat)); step<=lastBeat; step++) {
+        const p=position(beatTime(chart.tempo,step))
+        if (p<=0) break
         const [x,y] = plane(0,p)
         const [end] = plane(4,p)
         ctx.fillStyle = step%4===0 ? '#917bbd40' : '#6a608325'
@@ -143,10 +170,10 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       }
       for (let index=Math.max(0,judgeState.cursor-24); index<judgeState.notes.length; index++) {
         const note = judgeState.notes[index]
-        if (note.time-visual > approach) break
+        if (distance(note.time)-here>approach) break
         if (judgeState.state[index] || note.end < visual-.22) continue
-        const p = position(note.time), end = position(note.end)
-        const color = note.kind==='flick' ? '#ff8ebe' : note.kind==='hold' ? '#68f1eb' : note.kind==='slide' ? '#ffbb72' : '#bc9cff'
+        const p = Math.min(1.27,position(note.time)), end = Math.min(1.27,position(note.end))
+        const color = note.kind==='flick' ? '#ff8ebe' : note.kind==='hold' ? '#68f1eb' : note.kind==='slide' ? '#ffbb72' : accent
         if (note.end > note.time) {
           const lane = note.kind === 'slide' ? note.to! : note.lane
           ctx.beginPath()
@@ -157,8 +184,9 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
           across(lane,end,color,3)
         }
         if (budget>1) {ctx.shadowColor=color; ctx.shadowBlur=12}
-        across(note.lane,p,color,Math.max(2,p*10))
+        across(note.lane,p,color,Math.max(2,p*12))
         ctx.shadowBlur=0
+        across(note.lane,p,'#fff4ff',Math.max(1,p*1.7))
         if (note.kind==='flick') {
           const [x,y] = plane(note.lane+.5,p)
           ctx.fillStyle='#fff0f9'
@@ -168,12 +196,34 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
         }
       }
       for (let lane=0;lane<4;lane++) {
+        const glow=Math.max(0,1-(time-lanePulse[lane])/.24)
+        const [left,line] = plane(lane,1)
+        const [right] = plane(lane+1,1)
+        if (glow>0) {
+          const flare=ctx.createLinearGradient(0,line-63,0,line+20)
+          flare.addColorStop(0,'transparent')
+          flare.addColorStop(.78,accent)
+          flare.addColorStop(1,'transparent')
+          ctx.globalAlpha=glow*.38
+          ctx.fillStyle=flare
+          ctx.fillRect(left+3,line-63,right-left-6,83)
+          ctx.globalAlpha=1
+        }
         across(lane,1,'#efe7ff',2)
+        across(lane,1.20,'#7a699b70',1)
         const [x,y]=plane(lane+.5,1.13)
         ctx.font='600 15px system-ui'
         ctx.textAlign='center'
         ctx.fillStyle='#b7a6e2'
-        ctx.fillText('DFJK'[lane],x,y)
+        ctx.fillText(touch?'◇':'DFJK'[lane],x,y)
+      }
+      if (judgeState.combo>=5) {
+        ctx.textAlign='center'
+        ctx.fillStyle='#e9dbff75'
+        ctx.font='800 italic '+Math.round(height*.10)+'px system-ui'
+        ctx.fillText(String(judgeState.combo),width/2,height*.32)
+        ctx.font='700 10px system-ui'
+        ctx.fillText('C O M B O',width/2,height*.36)
       }
       const feedback = judgeState.feedback
       if (feedback && time-feedback.t < .42) {
@@ -210,7 +260,10 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
     function pointerDown(e:PointerEvent) {
       if (statusRef.current !== 'playing') return
       const rect=surface.getBoundingClientRect()
-      const lane=laneAt(e.clientX-rect.left)
+      const position=e.clientX-rect.left
+      const {center,bottom}=geometry()
+      if (Math.abs(position-center)>bottom*.56) return
+      const lane=laneAt(position)
       controls.set(e.pointerId,{lane,x:e.clientX,y:e.clientY,flicked:false})
       surface.setPointerCapture(e.pointerId)
       send('down',lane,e.pointerId)

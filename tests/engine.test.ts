@@ -77,3 +77,25 @@ test('audio transport uses context time and resumes at the exact paused offset',
   assert.deepEqual(starts,[0,2.25])
   clock.dispose()
 })
+
+test('miss and long-note resolution order is independent of visual frame pacing',()=>{
+  const fixture:Chart={tempo:[{beat:0,bpm:60}],beats:10,notes:[
+    {beat:1,kind:'tap',lane:0},{beat:2,kind:'hold',lane:1,length:2},
+    {beat:3,kind:'tap',lane:2},{beat:5,kind:'tap',lane:0},
+  ]}
+  const stimuli:Action[]=[
+    {t:1,input:'down',lane:0,id:1},{t:2,input:'down',lane:1,id:2},{t:5,input:'down',lane:0,id:3},
+  ]
+  const snapshots=[1/60,1/120,1/9].map(interval=>{
+    const judge=new Judge(timeChart(fixture))
+    let next=0
+    for(let t=0;t<10;t+=interval){
+      while(stimuli[next] && stimuli[next].t<=t)judge.input(stimuli[next++])
+      judge.advance(t)
+    }
+    return judge.result()
+  })
+  assert.deepEqual(snapshots[0],snapshots[1])
+  assert.deepEqual(snapshots[1],snapshots[2])
+  assert.equal(snapshots[0].combo,2)
+})

@@ -27,7 +27,10 @@ async function api(path:string,body?:unknown,method=body===undefined?'GET':'POST
 function read<T>(key:string,fallback:T):T {
   try {return JSON.parse(localStorage.getItem(key)??'null') ?? fallback} catch {return fallback}
 }
-type Pending={ticket:string;actions:Action[];offset:number}
+type Pending={ticket:string;actions:Action[];offset:number;player:string}
+type Reservation={ticket:string;chart:Chart;expires:number;player:string}
+const offlineChartKey=(id:string,difficulty:number)=>'starwave-chart-'+id+':'+difficulty
+const reservedKey=(id:string,difficulty:number)=>'starwave-reserved-'+id+':'+difficulty
 export default function Page() {
   const [screen,setScreen]=useState<Screen>('opening')
   const [ready,setReady]=useState(false)
@@ -44,19 +47,27 @@ export default function Page() {
   const [rankingStatus,setRankingStatus]=useState('')
   const [register,setRegister]=useState(false)
   const [busy,setBusy]=useState(false)
-  const ticket=useRef<Promise<string|undefined>|null>(null)
+  const ticket=useRef<{id:string;player:string}|null>(null)
   const carousel=useRef<HTMLDivElement>(null)
   const activeTheme=screen==='characters'?operator:screen==='library'||screen==='result'?track.theme:settings.theme
   const key=track.id+':'+difficulty
   const best=profile?.records[key]&&profile.records[key].score>=(local.records[key]?.score??0)?profile.records[key]:local.records[key]
 
   async function sync() {
+    let session:Profile|null
+    try {session=(await api('me')).profile;applyProfile(session)} catch {return}
+    if(!session)return
     for (const pending of read<Pending[]>('starwave-pending',[])) {
-      try {await api('scores',pending)}
+      if(pending.player!==session.id)continue
+      try {const {player:_,...payload}=pending;const data=await api('scores',payload);applyProfile(data.profile)}
       catch (error) {if (error instanceof TypeError || Number((error as {status?:number}).status)>=500) return}
       localStorage.setItem('starwave-pending',JSON.stringify(read<Pending[]>('starwave-pending',[]).filter(item=>item.ticket!==pending.ticket)))
     }
-    try {setProfile((await api('me')).profile)} catch {}
+  }
+  function applyProfile(value:Profile|null) {
+    setProfile(value)
+    if(value)localStorage.setItem('starwave-linked-player',JSON.stringify(value.id))
+    else localStorage.removeItem('starwave-linked-player')
   }
   useEffect(()=>{
     setReady(true)
@@ -96,11 +107,19 @@ export default function Page() {
       const response=await (profile?api('runs',{track:track.id,difficulty}):api('charts'+selected)).catch(()=>null)
       if(response?.chart) {
         chart=parseChart(response.chart)
-        localStorage.setItem('starwave-chart-'+key,JSON.stringify(chart))
+        localStorage.setItem(offlineChartKey(track.id,difficulty),JSON.stringify(chart))
       }
-      if(response?.ticket)ticket.current=Promise.resolve(response.ticket)
+      if(response?.ticket&&profile)ticket.current={id:response.ticket,player:profile.id}
     }
-    if(!trial&&!ticket.current&&!navigator.onLine) chart=read('starwave-chart-'+key,chart)
+    if(!trial&&!ticket.current&&!navigator.onLine) {
+      const reservation=read<Reservation|null>(reservedKey(track.id,difficulty),null)
+      const player=read<string|null>('starwave-linked-player',null)
+      if(reservation&&reservation.player===player&&reservation.expires>Date.now()) {
+        ticket.current={id:reservation.ticket,player}
+        chart=reservation.chart
+        localStorage.removeItem(reservedKey(track.id,difficulty))
+      } else chart=read(offlineChartKey(track.id,difficulty),chart)
+    }
     setRun({chart,id:revision,trial,back})
     go('game')
     setBusy(false)
@@ -111,15 +130,16 @@ export default function Page() {
     if (run?.trial) return
     const previous=read('starwave-local',initial)
     const plays=previous.plays+1
+    const priorTicket=ticket.current
     const snapshot={records:{...previous.records,[key]:next.score>=(previous.records[key]?.score??0)?next:previous.records[key]},xp:previous.xp+10+Math.round(next.accuracy*90),plays,achievements:[...new Set([...previous.achievements,...earned(plays,next.combo,next.accuracy)])]}
     setLocal(snapshot)
     localStorage.setItem('starwave-local',JSON.stringify(snapshot))
-    const runTicket=await ticket.current
-    if (!runTicket) return
-    const pending={ticket:runTicket,actions,offset:settings.offset}
+    if (!priorTicket) return
+    const payload={ticket:priorTicket.id,actions,offset:settings.offset}
+    const pending={...payload,player:priorTicket.player}
     try {
-      const reply=await api('scores',pending)
-      setProfile(reply.profile)
+      const reply=await api('scores',payload)
+      applyProfile(reply.profile)
       setMessage('成绩已验证并同步')
     } catch(error) {
       if (error instanceof TypeError || Number((error as {status?:number}).status)>=500) {
@@ -132,7 +152,7 @@ export default function Page() {
     event.preventDefault()
     const data=Object.fromEntries(new FormData(event.currentTarget))
     setBusy(true)
-    try {const response=await api(register?'register':'login',data);setProfile(response.profile);setMessage('云存档已连接')}
+    try {const response=await api(register?'register':'login',data);applyProfile(response.profile);void sync();setMessage('云存档已连接')}
     catch(error){setMessage((error as Error).message)}
     finally{setBusy(false)}
   }
@@ -150,9 +170,17 @@ export default function Page() {
     try {
       const cache=await caches.open('starwave-downloads-v1')
       await cache.add('/audio/'+track.id+'.mp3')
-      const data=await api('charts?track='+track.id+'&difficulty='+difficulty).catch(()=>null)
-      localStorage.setItem('starwave-chart-'+key,JSON.stringify(data?.chart??chartFor(track,difficulty)))
-      setMessage(track.name+' 已可离线演奏')
+      const request=(level:number)=>api('charts?track='+track.id+'&difficulty='+level).catch(()=>null)
+      const data=profile?await api('runs',{track:track.id,difficulty}).catch(()=>null):null
+      if(data?.ticket&&profile) {
+        const reservation:Reservation={ticket:data.ticket,chart:data.chart,player:profile.id,expires:Date.now()+6*86400000}
+        localStorage.setItem(reservedKey(track.id,difficulty),JSON.stringify(reservation))
+      }
+      await Promise.all(difficulties.map(async(_,level)=>{
+        const selected=level===difficulty&&data?data:await request(level)
+        localStorage.setItem(offlineChartKey(track.id,level),JSON.stringify(selected?.chart??chartFor(track,level)))
+      }))
+      setMessage(track.name+(data?.ticket?' 已下载，本难度保留一次可同步演奏':' 已可离线演奏'))
     } catch {setMessage('离线下载失败，请检查网络或剩余空间')}
   }
 
@@ -204,7 +232,7 @@ export default function Page() {
     </section>}
     {screen==='profile'&&<section className="panel inner profile">
       <div><p className="eyebrow">{profile?'CLOUD SAVE':'GUEST SAVE'}</p><h2>{profile?.name??'游客'}</h2><p>等级 {1+Math.floor((profile?.xp??local.xp)/400)} · {profile?.xp??local.xp} XP · {profile?.plays??local.plays} 次演奏</p><h3>成就</h3><ul className="achievements">{achievements.map(([id,name,hint])=><li key={id} className={(profile?.achievements??local.achievements).includes(id)?'unlocked':''}><b>◈ {name}</b><small>{hint}</small></li>)}</ul></div>
-      <div>{profile?<form onSubmit={async e=>{e.preventDefault();try{const data=await api('profile',Object.fromEntries(new FormData(e.currentTarget)),'PATCH');setProfile(data.profile);setMessage('档案已保存')}catch(error){setMessage((error as Error).message)}}}><label>公开昵称<input name="name" defaultValue={profile.name} maxLength={20} required/></label><div className="button-line"><button className="primary">保存昵称</button><button type="button" onClick={async()=>{try{await api('logout',{});setProfile(null);setMessage('已登出')}catch(error){setMessage((error as Error).message)}}}>登出</button></div></form>:<form onSubmit={auth}>
+      <div>{profile?<form onSubmit={async e=>{e.preventDefault();try{const data=await api('profile',Object.fromEntries(new FormData(e.currentTarget)),'PATCH');applyProfile(data.profile);setMessage('档案已保存')}catch(error){setMessage((error as Error).message)}}}><label>公开昵称<input name="name" defaultValue={profile.name} maxLength={20} required/></label><div className="button-line"><button className="primary">保存昵称</button><button type="button" onClick={async()=>{try{await api('logout',{});applyProfile(null);setMessage('已登出')}catch(error){setMessage((error as Error).message)}}}>登出</button></div></form>:<form onSubmit={auth}>
         {register&&<label>公开昵称<input name="name" maxLength={20} required/></label>}
         <label>电子邮箱<input name="email" type="email" required autoComplete="email"/></label>
         <label>密码<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={register?'new-password':'current-password'}/></label>

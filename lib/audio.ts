@@ -10,6 +10,7 @@ export class AudioClock {
     this.gain.gain.value = volume
     this.gain.connect(context.destination)
   }
+  get state() { return this.context.state }
   get position() { return this.offset + (this.source ? this.context.currentTime - this.started : 0) }
   async play() {
     await this.context.resume()
