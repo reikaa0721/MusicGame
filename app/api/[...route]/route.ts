@@ -11,7 +11,8 @@ import {ApiError,audience,databaseMode,db,establish,logout,passwordHash,password
 
 export const runtime='nodejs'
 export const dynamic='force-dynamic'
-export const maxDuration=20
+export const maxDuration=25
+export const preferredRegion='iad1'
 const nickname=z.string().trim().min(1).max(20).regex(/^[\p{L}\p{N} _·-]+$/u)
 const credentials=z.object({email:z.email().max(254).transform(email=>email.toLowerCase()),password:z.string().min(10).max(128)})
 const selection=z.object({track:z.string().refine(value=>tracks.some(item=>item.id===value)),difficulty:z.coerce.number().int().min(0).max(2)})

@@ -26,17 +26,14 @@ async function readSchema() {
   return Promise.all(files.map(file=>readFile(join(folder,file),'utf8')))
 }
 async function load(etag?:string) {
-  const response=await get(pathname,{access:'private',useCache:false,ifNoneMatch:etag,abortSignal:AbortSignal.timeout(6500)})
-  if(response?.statusCode===304||(!response&&cached&&!cached.etag))return
-  const {PGlite}=await import('@electric-sql/pglite')
-  if(cached)await cached.sql.close()
-  cached=undefined
-  const sql=await PGlite.create()
+  let stage='read'
+  let sql:PGlite|undefined
   try {
-    schema??=readSchema()
-    for(const statement of await schema)await sql.exec(statement)
-    const newEtag=response?.blob.etag
+    const response=await get(pathname,{access:'private',useCache:false,ifNoneMatch:etag,abortSignal:AbortSignal.timeout(9000)})
+    if(response?.statusCode===304||(!response&&cached&&!cached.etag))return
+    let snapshot:Snapshot={}
     if(response?.statusCode===200) {
+      stage='stream'
       const chunks:Uint8Array[]=[]
       const stream=response.stream.getReader()
       let length=0
@@ -49,19 +46,31 @@ async function load(etag?:string) {
           chunks.push(chunk.value)
         }
       } finally {stream.releaseLock()}
+      stage='decode'
       const payload=Buffer.concat(chunks,length)
-      const snapshot=JSON.parse(gunzipSync(payload,{maxOutputLength:12*1024*1024}).toString()) as Snapshot
-      await sql.transaction(async transaction=>{
-        for(const table of tables) {
-          const rows=snapshot[table]
-          if(rows?.length)await transaction.query(`INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table},$1)`,[JSON.stringify(rows)])
-        }
-      })
+      snapshot=JSON.parse(gunzipSync(payload,{maxOutputLength:12*1024*1024}).toString()) as Snapshot
     }
-    cached={sql,etag:newEtag,dirty:false}
+    stage='engine'
+    const {PGlite}=await import('@electric-sql/pglite')
+    if(cached)await cached.sql.close()
+    cached=undefined
+    sql=await PGlite.create()
+    stage='schema'
+    schema??=readSchema()
+    for(const statement of await schema)await sql.exec(statement)
+    stage='restore'
+    await sql.transaction(async transaction=>{
+      for(const table of tables) {
+        const rows=snapshot[table]
+        if(rows?.length)await transaction.query(`INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table},$1)`,[JSON.stringify(rows)])
+      }
+    })
+    cached={sql,etag:response?.blob.etag,dirty:false}
   } catch(error){
-    await sql.close()
-    if(error instanceof TypeError)console.error('Starwave database snapshot restore type error',error.message.slice(0,150))
+    await sql?.close()
+    const failure=error as {code?:string;name?:string;message?:string}
+    const safeMessage=stage==='read'||stage==='stream'||stage==='decode'||stage==='engine' ? failure.message?.replace(/https?:\/\/\S+/g,'[URL]').slice(0,140):undefined
+    console.error('Starwave database restore',stage,failure.name,failure.code??'',safeMessage??'')
     throw error
   }
 }
