@@ -3,7 +3,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {AudioClock,loadAudio} from '../lib/audio'
 import {beatTime,scrollClock,timeBeat,timeChart,type Chart} from '../lib/chart'
-import {Judge,type Action,type Result} from '../lib/judge'
+import {calibratedTime,Judge,type Action,type Result} from '../lib/judge'
 import type {Settings} from '../lib/settings'
 import {palettes,type Track} from '../lib/catalog'
 
@@ -46,7 +46,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
   }
   useEffect(()=>{
     const surface = canvas.current!
-    const ctx = surface.getContext('2d',{alpha:false})!
+    const ctx = surface.getContext('2d',{alpha:true})!
     const controls = new Map<number,{lane:number; x:number; y:number; flicked:boolean}>()
     const keys = ['KeyD','KeyF','KeyJ','KeyK']
     const distance=scrollClock(chart)
@@ -62,24 +62,27 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
     let height = 0
     let scale = 1
     let shown = -1
-    let frames = 0
     let last = 0
+    let checkedAt = 0
     let slowFrames = 0
     let budget = settings.quality
     let completed = false
-    const background = new Image()
-    background.src = '/art/scene-'+track.theme+'.webp'
+    let size=surface.getBoundingClientRect()
+    const changes=new ResizeObserver(entries=>{size=entries[0].contentRect})
+    changes.observe(surface)
+    let runway:CanvasGradient
+    let edge:CanvasGradient
     const geometry = () => {
       const bottom = Math.min(width * .81,height*1.42)
       return {bottom, horizon:height*.02, line:height*.81, center:width*.5}
     }
     function send(input:Action['input'],lane:number,id:number,target?:number) {
       if (statusRef.current !== 'playing' || !clock.current) return
-      const t = Math.max(inputs.current.at(-1)?.t ?? 0,clock.current.position - settings.offset/1000)
+      const t = Math.max(inputs.current.at(-1)?.t ?? 0,clock.current.position)
       const action = {input,lane,t,id,...(target === undefined ? {} : {target})}
       if (input==='down'||input==='flick')lanePulse[lane]=clock.current.position
       inputs.current.push(action)
-      judgeState.input(action)
+      judgeState.input({...action,t:calibratedTime(t,settings.offset)})
     }
     function laneAt(x:number) {
       const {bottom,center} = geometry()
@@ -96,7 +99,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       ctx.fillRect(x+2,y-thickness*.5,end-x-4,thickness)
     }
     function render(now:number) {
-      const rect = surface.getBoundingClientRect()
+      const rect = size
       const nextScale = Math.min(devicePixelRatio,[1,1.25,1.55,2][budget] ?? 1)
       if (width !== rect.width || height !== rect.height || scale !== nextScale) {
         width = rect.width
@@ -105,34 +108,32 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
         surface.width = Math.max(1,Math.round(width*scale))
         surface.height = Math.max(1,Math.round(height*scale))
         ctx.setTransform(scale,0,0,scale,0,0)
+        runway=ctx.createLinearGradient(0,0,0,height)
+        runway.addColorStop(0,'#170b31c7')
+        runway.addColorStop(.7,'#0f0d29ee')
+        runway.addColorStop(1,'#1d1235ec')
+        edge=ctx.createLinearGradient(0,0,width,0)
+        edge.addColorStop(0,accent)
+        edge.addColorStop(.23,'transparent')
+        edge.addColorStop(.77,'transparent')
+        edge.addColorStop(1,accent)
       }
       const time = clock.current?.position ?? 0
       if (statusRef.current === 'playing' && clock.current?.state!=='running') pause()
-      if (statusRef.current === 'playing') judgeState.advance(time-settings.offset/1000)
+      if (statusRef.current === 'playing') judgeState.advance(calibratedTime(time,settings.offset))
       const visual = time - settings.visual/1000
       const beat = timeBeat(chart.tempo,visual)
       const pulse=Math.pow(1-(beat%1+1)%1,4)
       const intense=[2,4,6].includes(Math.floor(beat/32))
       if (last && statusRef.current === 'playing' && now-last > 23) slowFrames++
       last = now
-      if (++frames % 180 === 0) {
-        if (slowFrames > 58 && budget > 0) budget--
+      if (now-checkedAt>=1250) {
+        if (slowFrames > 10 && budget > 0) budget--
         slowFrames = 0
+        checkedAt=now
       }
-      ctx.fillStyle = '#080819'
-      ctx.fillRect(0,0,width,height)
-      if (background.complete && background.naturalWidth) {
-        ctx.globalAlpha = .29 + (budget&&!reduceMotion ? pulse*(intense?.18:.08) : 0)
-        const size = Math.max(width/background.width,height/background.height)
-        ctx.drawImage(background,(width-background.width*size)/2,(height-background.height*size)/2,background.width*size,background.height*size)
-        ctx.globalAlpha = 1
-      }
-      if (budget&&!reduceMotion) {
-        const edge=ctx.createLinearGradient(0,0,width,0)
-        edge.addColorStop(0,accent)
-        edge.addColorStop(.23,'transparent')
-        edge.addColorStop(.77,'transparent')
-        edge.addColorStop(1,accent)
+      ctx.clearRect(0,0,width,height)
+      if (budget&&!reduceMotion&&pulse>.08) {
         ctx.globalAlpha=pulse*(intense?.22:.09)
         ctx.fillStyle=edge
         ctx.fillRect(0,0,width,height)
@@ -142,10 +143,6 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       ctx.beginPath()
       for (const [x,y] of points) ctx.lineTo(x,y)
       ctx.closePath()
-      const runway=ctx.createLinearGradient(0,0,0,height)
-      runway.addColorStop(0,'#170b31c7')
-      runway.addColorStop(.7,'#0f0d29ee')
-      runway.addColorStop(1,'#1d1235ec')
       ctx.fillStyle = runway
       ctx.fill()
       for (let lane = 0; lane <= 4; lane++) {
@@ -183,7 +180,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
           ctx.fill()
           across(lane,end,color,3)
         }
-        if (budget>1) {ctx.shadowColor=color; ctx.shadowBlur=12}
+        if (budget>2) {ctx.shadowColor=color; ctx.shadowBlur=10}
         across(note.lane,p,color,Math.max(2,p*12))
         ctx.shadowBlur=0
         across(note.lane,p,'#fff4ff',Math.max(1,p*1.7))
@@ -323,6 +320,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
     raf=requestAnimationFrame(render)
     return ()=>{
       cancelAnimationFrame(raf)
+      changes.disconnect()
       clock.current?.dispose()
       clock.current=null
       surface.removeEventListener('pointerdown',pointerDown)

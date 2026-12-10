@@ -9,11 +9,12 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs"
+    "migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
+    "soak": "tsx scripts/soak.ts"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

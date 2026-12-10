@@ -185,3 +185,5 @@ input[type=file][hidden]{display:none}
 .judgments div:nth-child(4){--i:3}
 @keyframes rank-in{from{transform:scale(.48);opacity:0;filter:blur(8px)}to{transform:scale(1);opacity:1;filter:blur(0)}}
 @keyframes rank-rotate{from{transform:rotate(45deg) scale(.9)}to{transform:rotate(405deg) scale(.9)}}
+.stage{background:linear-gradient(#080819ad,#080819ad),var(--scene) center/cover #080819}
+.account-options button{font-size:.78rem;color:var(--muted);min-height:34px}

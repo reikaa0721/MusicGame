@@ -16,8 +16,8 @@ export function databaseMode(){return process.env.DATABASE_URL?'postgres':blobDa
 export function db():Queryable {
   const embedded=blobDatabase()
   if (embedded) return {query:async (sql,values)=>{
-    if(!/^\s*(SELECT|SHOW)\b/i.test(sql))embedded.dirty=true
     const result=await embedded.sql.query(sql,values)
+    if(result.affectedRows)embedded.dirty=true
     return {rows:result.rows,rowCount:result.affectedRows||result.rows.length}
   }}
   return postgres()
@@ -85,7 +85,7 @@ export async function throttle(request:NextRequest,bucket:string,limit:number,id
   const ip=request.headers.get('x-vercel-forwarded-for') ?? request.headers.get('x-real-ip') ?? 'local'
   const key=digest(bucket+':'+(id??ip))
   const window=Math.floor(Date.now()/60000)
-  const result=await db().query('INSERT INTO throttle(key,minute_slot,hits) VALUES($1,$2,1) ON CONFLICT(key,minute_slot) DO UPDATE SET hits=throttle.hits+1 RETURNING hits',[key,window])
-  if (result.rows[0].hits>limit) throw new ApiError(429,'请求过于频繁，请稍后再试')
+  const result=await db().query('INSERT INTO throttle(key,minute_slot,hits) VALUES($1,$2,1) ON CONFLICT(key,minute_slot) DO UPDATE SET hits=throttle.hits+1 WHERE throttle.hits<=$3 RETURNING hits',[key,window,limit])
+  if (!result.rows[0]||result.rows[0].hits>limit) throw new ApiError(429,'请求过于频繁，请稍后再试')
   if (Math.random()<.015) await db().query('DELETE FROM throttle WHERE minute_slot<$1',[window-90])
 }

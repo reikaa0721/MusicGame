@@ -4,6 +4,7 @@ export type Action = { t:number; lane:number; input:'down'|'up'|'flick'|'move'; 
 export type Grade = 'PERFECT'|'GREAT'|'GOOD'|'MISS'
 const weights = {PERFECT:1, GREAT:.75, GOOD:.4, MISS:0}
 export const windowSeconds = .145
+export const calibratedTime=(raw:number,offsetMs:number)=>Math.max(0,raw-offsetMs/1000)
 function grade(delta:number): Grade {
   return delta <= .047 ? 'PERFECT' : delta <= .092 ? 'GREAT' : 'GOOD'
 }

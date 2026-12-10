@@ -46,10 +46,12 @@ export default function Page() {
   const [ranking,setRanking]=useState<{name:string;score:number;rank:string}[]>([])
   const [rankingStatus,setRankingStatus]=useState('')
   const [register,setRegister]=useState(false)
+  const [profileOption,setProfileOption]=useState<'edit'|'admin'|'delete'>('edit')
   const [busy,setBusy]=useState(false)
   const ticket=useRef<{id:string;player:string}|null>(null)
   const carousel=useRef<HTMLDivElement>(null)
-  const activeTheme=screen==='characters'?operator:screen==='library'||screen==='result'?track.theme:settings.theme
+  const drafts=useRef<Record<string,Chart>>({})
+  const activeTheme=screen==='characters'?operator:screen==='library'||screen==='result'||screen==='game'?track.theme:settings.theme
   const key=track.id+':'+difficulty
   const best=profile?.records[key]&&profile.records[key].score>=(local.records[key]?.score??0)?profile.records[key]:local.records[key]
 
@@ -60,7 +62,7 @@ export default function Page() {
     for (const pending of read<Pending[]>('starwave-pending',[])) {
       if(pending.player!==session.id)continue
       try {const {player:_,...payload}=pending;const data=await api('scores',payload);applyProfile(data.profile)}
-      catch (error) {if (error instanceof TypeError || Number((error as {status?:number}).status)>=500) return}
+      catch (error) {if (error instanceof TypeError || [401,429].includes(Number((error as {status?:number}).status)) || Number((error as {status?:number}).status)>=500) return}
       localStorage.setItem('starwave-pending',JSON.stringify(read<Pending[]>('starwave-pending',[]).filter(item=>item.ticket!==pending.ticket)))
     }
   }
@@ -93,7 +95,7 @@ export default function Page() {
     if(screen==='library') carousel.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'center'})
   },[screen,track])
 
-  function go(next:Screen) {setMessage('');setScreen(next)}
+  function go(next:Screen) {setMessage('');setProfileOption('edit');setScreen(next)}
   function saveSettings(next:Settings) {setSettings(next);localStorage.setItem('starwave-settings',JSON.stringify(next))}
   function choose(delta:number) {setTrack(tracks[(tracks.indexOf(track)+delta+tracks.length)%tracks.length])}
   async function begin(chart=chartFor(track,difficulty),trial=false,back:Screen='library') {
@@ -167,19 +169,19 @@ export default function Page() {
   function screenOrientation(){return window.screen.orientation as ScreenOrientation & {lock?:(mode:string)=>Promise<void>}}
   async function download() {
     if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {setMessage('离线组件正在初始化，请刷新后重试');return}
+    setMessage('正在下载 '+track.name+'…')
     try {
       const cache=await caches.open('starwave-downloads-v1')
       await cache.add('/audio/'+track.id+'.mp3')
-      const request=(level:number)=>api('charts?track='+track.id+'&difficulty='+level).catch(()=>null)
-      const data=profile?await api('runs',{track:track.id,difficulty}).catch(()=>null):null
+      const [pack,data]=await Promise.all([api('charts?track='+track.id+'&bundle=1').catch(()=>null),profile?api('runs',{track:track.id,difficulty}).catch(()=>null):null])
       if(data?.ticket&&profile) {
         const reservation:Reservation={ticket:data.ticket,chart:data.chart,player:profile.id,expires:Date.now()+6*86400000}
         localStorage.setItem(reservedKey(track.id,difficulty),JSON.stringify(reservation))
       }
-      await Promise.all(difficulties.map(async(_,level)=>{
-        const selected=level===difficulty&&data?data:await request(level)
-        localStorage.setItem(offlineChartKey(track.id,level),JSON.stringify(selected?.chart??chartFor(track,level)))
-      }))
+      difficulties.forEach((_,level)=>{
+        const chart=(level===difficulty?data?.chart:null)??pack?.charts?.[level]??chartFor(track,level)
+        localStorage.setItem(offlineChartKey(track.id,level),JSON.stringify(chart))
+      })
       setMessage(track.name+(data?.ticket?' 已下载，本难度保留一次可同步演奏':' 已可离线演奏'))
     } catch {setMessage('离线下载失败，请检查网络或剩余空间')}
   }
@@ -232,7 +234,23 @@ export default function Page() {
     </section>}
     {screen==='profile'&&<section className="panel inner profile">
       <div><p className="eyebrow">{profile?'CLOUD SAVE':'GUEST SAVE'}</p><h2>{profile?.name??'游客'}</h2><p>等级 {1+Math.floor((profile?.xp??local.xp)/400)} · {profile?.xp??local.xp} XP · {profile?.plays??local.plays} 次演奏</p><h3>成就</h3><ul className="achievements">{achievements.map(([id,name,hint])=><li key={id} className={(profile?.achievements??local.achievements).includes(id)?'unlocked':''}><b>◈ {name}</b><small>{hint}</small></li>)}</ul></div>
-      <div>{profile?<form onSubmit={async e=>{e.preventDefault();try{const data=await api('profile',Object.fromEntries(new FormData(e.currentTarget)),'PATCH');applyProfile(data.profile);setMessage('档案已保存')}catch(error){setMessage((error as Error).message)}}}><label>公开昵称<input name="name" defaultValue={profile.name} maxLength={20} required/></label><div className="button-line"><button className="primary">保存昵称</button><button type="button" onClick={async()=>{try{await api('logout',{});applyProfile(null);setMessage('已登出')}catch(error){setMessage((error as Error).message)}}}>登出</button></div></form>:<form onSubmit={auth}>
+      <div>{profile&&profileOption!=='edit'?<form onSubmit={async e=>{
+        e.preventDefault()
+        if(profileOption==='delete'&&!window.confirm('确定永久删除此账号、成绩和成就吗？'))return
+        const values=Object.fromEntries(new FormData(e.currentTarget))
+        try {
+          if(profileOption==='delete'){
+            await api('me',values,'DELETE')
+            applyProfile(null)
+            setMessage('云端账号已删除')
+          } else {
+            const data=await api('admin/activate',values)
+            applyProfile(data.profile)
+            setMessage('管理员权限已授权')
+          }
+          setProfileOption('edit')
+        }catch(error){setMessage((error as Error).message)}
+      }}><label>{profileOption==='admin'?'管理员授权密钥':'当前密码'}<input type="password" name={profileOption==='admin'?'key':'password'} required minLength={profileOption==='admin'?32:10}/></label><div className="button-line"><button className="primary">{profileOption==='admin'?'验证权限':'删除云端账号'}</button><button type="button" onClick={()=>setProfileOption('edit')}>取消</button></div></form>:profile?<form onSubmit={async e=>{e.preventDefault();try{const data=await api('profile',Object.fromEntries(new FormData(e.currentTarget)),'PATCH');applyProfile(data.profile);setMessage('档案已保存')}catch(error){setMessage((error as Error).message)}}}><label>公开昵称<input name="name" defaultValue={profile.name} maxLength={20} required/></label><div className="button-line"><button className="primary">保存昵称</button><button type="button" onClick={async()=>{try{await api('logout',{});applyProfile(null);setMessage('已登出')}catch(error){setMessage((error as Error).message)}}}>登出</button></div><div className="button-line account-options">{profile.role!=='admin'&&<button type="button" onClick={()=>setProfileOption('admin')}>管理员授权</button>}<button type="button" onClick={()=>setProfileOption('delete')}>删除账号</button></div></form>:<form onSubmit={auth}>
         {register&&<label>公开昵称<input name="name" maxLength={20} required/></label>}
         <label>电子邮箱<input name="email" type="email" required autoComplete="email"/></label>
         <label>密码<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={register?'new-password':'current-password'}/></label>
@@ -241,7 +259,7 @@ export default function Page() {
     </section>}
     {screen==='board'&&<section className="panel inner leaderboard"><div className="button-line"><select aria-label="排行榜曲目" value={track.id} onChange={e=>setTrack(tracks.find(song=>song.id===e.target.value)!)}>{tracks.map(song=><option key={song.id} value={song.id}>{song.name}</option>)}</select><select aria-label="排行榜难度" value={difficulty} onChange={e=>setDifficulty(Number(e.target.value))}>{difficulties.map((level,index)=><option key={level} value={index}>{level}</option>)}</select></div><p role="status">{rankingStatus}</p><ol>{ranking.map((entry,index)=><li key={index}><b>{String(index+1).padStart(2,'0')}</b><span>{entry.name}</span><strong>{entry.score.toLocaleString()} · {entry.rank}</strong></li>)}</ol></section>}
     {screen==='tutorial'&&<section className="panel inner tutorial"><div className="training-grid">{[['TAP','到达判定线时，按下对应轨道。','●'],['HOLD','持续按住，等尾端穿过判定线。','━'],['SLIDE','按住并划向终点轨道。键盘按住起始键，再按目标键。','↝'],['FLICK','按住触点后快速划动。键盘按 Shift 加轨道键。','↑']].map(([name,tip,icon])=><article key={name}><i>{icon}</i><b>{name}</b><p>{tip}</p></article>)}</div><button className="primary" onClick={()=>begin({tempo:[{beat:0,bpm:track.bpm}],beats:28,notes:[{beat:4,lane:0,kind:'tap'},{beat:6,lane:1,kind:'tap'},{beat:8,lane:2,kind:'hold',length:2},{beat:12,lane:2,kind:'slide',to:3,length:2},{beat:16,lane:0,kind:'flick'},{beat:20,lane:1,kind:'tap'},{beat:20,lane:2,kind:'tap'}]},true,'tutorial')}>开始练习 <span>↗</span></button></section>}
-    {screen==='editor'&&<Editor track={track} setTrack={setTrack} difficulty={difficulty} setDifficulty={setDifficulty} administrator={profile?.role==='admin'} onPublish={chart=>api('charts',{track:track.id,difficulty,chart}).then(()=>{})} onTest={chart=>begin(chart,true,'editor')}/>}
+    {screen==='editor'&&<Editor drafts={drafts.current} track={track} setTrack={setTrack} difficulty={difficulty} setDifficulty={setDifficulty} administrator={profile?.role==='admin'} onPublish={chart=>api('charts',{track:track.id,difficulty,chart}).then(()=>{})} onTest={chart=>begin(chart,true,'editor')}/>}
     <aside className="rotate"><Logo size={76}/><p className="eyebrow">STARWAVE CIRCUIT</p><h2>横握设备，接入回路</h2><p>旋转手机以进入横屏。</p></aside>
   </main>
 }

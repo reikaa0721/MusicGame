@@ -1,4 +1,4 @@
-import {createHash,randomUUID} from 'node:crypto'
+import {createHash,randomUUID,timingSafeEqual} from 'node:crypto'
 import {put} from '@vercel/blob'
 import {NextResponse,NextRequest} from 'next/server'
 import {z} from 'zod'
@@ -59,18 +59,30 @@ async function dispatch(request:NextRequest,context:Context) {
       const id=await audience(request)
       return json({profile:id?await profileFor(id):null})
     }
-    if(route==='charts') return json({chart:await currentChart(selection.parse(params))})
+    if(route==='charts') {
+      if(params.bundle==='1') {
+        const {track}=selection.parse({...params,difficulty:0})
+        const song=tracks.find(item=>item.id===track)!
+        const charts=[0,1,2].map(level=>chartFor(song,level))
+        if(databaseMode()){
+          const rows=(await db().query('SELECT difficulty,content FROM charts WHERE track=$1',[track])).rows
+          for(const row of rows)charts[row.difficulty]=row.content
+        }
+        return json({charts})
+      }
+      return json({chart:await currentChart(selection.parse(params))})
+    }
     if(route==='catalog') return json({tracks})
     if(route==='board') {
       const {track,difficulty}=selection.parse(params)
       await throttle(request,'board',90)
       const result=await db().query(`SELECT p.name,s.score,s.result->>'rank' AS rank FROM scores s JOIN players p ON p.id=s.player
-         WHERE s.track=$1 AND s.difficulty=$2 ORDER BY s.score DESC,s.achieved_at ASC LIMIT 50`,[track,difficulty])
+         WHERE s.track=$1 AND s.difficulty=$2 AND s.score>0 ORDER BY s.score DESC,s.achieved_at ASC LIMIT 50`,[track,difficulty])
       return json({entries:result.rows})
     }
     throw new ApiError(404,'接口不存在')
   }
-  if(!['POST','PATCH'].includes(method)) throw new ApiError(405,'请求方法无效')
+  if(!['POST','PATCH','DELETE'].includes(method)) throw new ApiError(405,'请求方法无效')
   const origin=request.headers.get('origin')
   if(origin&&origin!==request.nextUrl.origin&&new URL(origin).host!==request.headers.get('host'))throw new ApiError(403,'请求来源无效')
   if(method==='POST' && (route==='register'||route==='login')) {
@@ -79,9 +91,8 @@ async function dispatch(request:NextRequest,context:Context) {
     const {email,password}=credentials.parse(data)
     if(route==='register') {
       const {name}=z.object({name:nickname}).parse(data)
-      const role=email===process.env.STARWAVE_ADMIN_EMAIL?.toLowerCase()?'admin':'player'
       const id=randomUUID()
-      const inserted=await db().query('INSERT INTO players(id,email,name,password,role) VALUES($1,$2,$3,$4,$5) ON CONFLICT(email) DO NOTHING RETURNING id',[id,email,name,await passwordHash(password),role])
+      const inserted=await db().query('INSERT INTO players(id,email,name,password) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING RETURNING id',[id,email,name,await passwordHash(password)])
       if(!inserted.rowCount)throw new ApiError(409,'邮箱已注册')
       return establish(id,request.nextUrl.protocol==='https:')
     }
@@ -92,6 +103,24 @@ async function dispatch(request:NextRequest,context:Context) {
   if(method==='POST'&&route==='logout')return logout(request)
   const player=(await audience(request,true))!
   await throttle(request,route,route==='runs'?12:36,player)
+  if(method==='DELETE'&&route==='me') {
+    const {password}=z.object({password:z.string().min(10).max(128)}).parse(await body(request))
+    const existing=(await db().query('SELECT password FROM players WHERE id=$1',[player])).rows[0]
+    if(!await passwordMatches(password,existing?.password))throw new ApiError(401,'密码错误')
+    await db().query('DELETE FROM players WHERE id=$1',[player])
+    return logout(request)
+  }
+  if(method==='POST'&&route==='admin/activate') {
+    const configured=process.env.STARWAVE_ADMIN_SETUP_KEY
+    const administrator=process.env.STARWAVE_ADMIN_EMAIL?.toLowerCase()
+    if(!configured||configured.length<32||!administrator)throw new ApiError(404,'尚未配置管理员授权')
+    const {key}=z.object({key:z.string().min(32).max(256)}).parse(await body(request))
+    const {email}=(await db().query('SELECT email FROM players WHERE id=$1',[player])).rows[0]
+    const hash=(value:string)=>createHash('sha256').update(value).digest()
+    if(email!==administrator||!timingSafeEqual(hash(key),hash(configured)))throw new ApiError(403,'管理员授权失败')
+    await db().query("UPDATE players SET role='admin' WHERE id=$1",[player])
+    return json({profile:await profileFor(player)})
+  }
   if(method==='PATCH'&&route==='profile') {
     const {name}=z.object({name:nickname}).parse(await body(request))
     await db().query('UPDATE players SET name=$1 WHERE id=$2',[name,player])
@@ -167,4 +196,4 @@ async function handle(request:NextRequest,context:Context) {
     return json({error:'云服务暂不可用'},503)
   }
 }
-export {handle as GET,handle as POST,handle as PATCH}
+export {handle as GET,handle as POST,handle as PATCH,handle as DELETE}

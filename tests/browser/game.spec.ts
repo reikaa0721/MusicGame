@@ -124,3 +124,35 @@ test('mobile real browser CDP touches, blur interruption and audio transport rec
   await capture(page,'mobile-result')
   await context.close()
 })
+
+test('four simultaneous touch inputs register against actual Web Audio time',async({browser})=>{
+  const context=await browser.newContext({...devices['iPhone 13'],viewport:{width:844,height:390}})
+  const page=await context.newPage()
+  await page.addInitScript(()=>{
+    const play=AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start=function(...args:Parameters<AudioBufferSourceNode['start']>){
+      Object.assign(window,{testAudio:{context:this.context,start:args[0]??0}})
+      play.apply(this,args)
+    }
+  })
+  await open(page)
+  await page.getByRole('button',{name:'谱面工坊'}).click()
+  await page.locator('input[type=file]').setInputFiles({name:'chord.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({
+    beats:16,tempo:[{beat:0,bpm:120}],notes:[0,1,2,3].map(lane=>({beat:12,lane,kind:'tap'})),
+  }))})
+  await page.getByRole('button',{name:'测试谱面'}).click()
+  await page.getByRole('button',{name:'启动演奏'}).click()
+  await expect(page.getByRole('button',{name:'Ⅱ 暂停'})).toBeVisible()
+  const client=await context.newCDPSession(page)
+  const contact=page.waitForFunction(()=>{
+    const audio=(window as Window & {testAudio?:{context:BaseAudioContext;start:number}}).testAudio
+    return Boolean(audio&&audio.context.currentTime-audio.start>=5.975)
+  })
+  await contact
+  await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:210,y:320,id:1},{x:353,y:320,id:2},{x:490,y:320,id:3},{x:623,y:320,id:4}]})
+  await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  await expect(page.getByRole('heading',{name:'演奏完成'})).toBeVisible({timeout:6000})
+  await expect(page.getByText('4 最大连击',{exact:false})).toBeVisible()
+  await expect(page.locator('.judgments div').filter({hasText:'MISS'}).locator('strong')).toHaveText('0')
+  await context.close()
+})

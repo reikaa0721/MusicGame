@@ -5,9 +5,11 @@ import {difficulties,tracks,type Track} from '../lib/catalog'
 import {beatTime,chartFor,kinds,parseChart,type Chart,type Kind} from '../lib/chart'
 import {loadAudio} from '../lib/audio'
 
-type Props={track:Track;setTrack:(track:Track)=>void;difficulty:number;setDifficulty:(value:number)=>void;administrator:boolean;onTest:(chart:Chart)=>void;onPublish:(chart:Chart)=>Promise<void>}
-export default function Editor({track,setTrack,difficulty,setDifficulty,administrator,onTest,onPublish}:Props) {
-  const [chart,setChart]=useState(()=>chartFor(track,difficulty))
+type Props={drafts:Record<string,Chart>;track:Track;setTrack:(track:Track)=>void;difficulty:number;setDifficulty:(value:number)=>void;administrator:boolean;onTest:(chart:Chart)=>void;onPublish:(chart:Chart)=>Promise<void>}
+export default function Editor({drafts,track,setTrack,difficulty,setDifficulty,administrator,onTest,onPublish}:Props) {
+  const draftId=track.id+':'+difficulty
+  const [chart,setCurrent]=useState(()=>drafts[draftId]??chartFor(track,difficulty))
+  function setChart(value:Chart){drafts[draftId]=value;setCurrent(value)}
   const [start,setStart]=useState(0)
   const [kind,setKind]=useState<Kind>('tap')
   const [length,setLength]=useState(1)
@@ -23,10 +25,10 @@ export default function Editor({track,setTrack,difficulty,setDifficulty,administ
   const interval=16
   const url='/audio/'+track.id+'.mp3'
   useEffect(()=>{
-    setChart(chartFor(track,difficulty))
+    setCurrent(drafts[draftId]??chartFor(track,difficulty))
     setStart(0)
     setBpm(track.bpm)
-  },[track,difficulty])
+  },[track,difficulty,drafts,draftId])
   useEffect(()=>{setWave(null)},[url])
   useEffect(()=>{
     const canvas=display.current!
