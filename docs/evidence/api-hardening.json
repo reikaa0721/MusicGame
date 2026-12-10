@@ -1,0 +1,41 @@
+[
+  {
+    "name": "cross-origin write",
+    "status": 403,
+    "expected": 403
+  },
+  {
+    "name": "invalid catalog key",
+    "status": 400,
+    "expected": 400
+  },
+  {
+    "name": "invalid media type",
+    "status": 415,
+    "expected": 415
+  },
+  {
+    "name": "oversized body",
+    "status": 413,
+    "expected": 413
+  },
+  {
+    "name": "shared one-minute authentication quota",
+    "statuses": [
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      429,
+      429
+    ]
+  }
+]

@@ -130,6 +130,9 @@ try {
   for (const track of tracks) jobs.push({ track, level: 2, kind: 'mobile' })
   const from = Number(process.env.SOAK_FROM ?? 0)
   const to = Number(process.env.SOAK_TO ?? jobs.length)
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to > jobs.length || from >= to)
+    throw new Error('Invalid soak range')
+  let failures = 0
   for (let i = from; i < to; i++) {
     const job = jobs[i]
     const page = await (job.kind === 'desktop' ? desktop : i % 2 === 0 ? mobile : wide).newPage()
@@ -143,6 +146,7 @@ try {
       await appendFile(path, line + '\n')
       console.log(line)
     } catch (error) {
+      failures++
       const line = JSON.stringify({
         index: i + 1,
         track: job.track.id,
@@ -156,6 +160,7 @@ try {
       await page.close()
     }
   }
+  if (failures) process.exitCode = 1
 } finally {
   await browser.close()
 }

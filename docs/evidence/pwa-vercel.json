@@ -1,0 +1,15 @@
+{
+  "manifest": {
+    "name": "星潮回路 · STARWAVE CIRCUIT",
+    "display": "standalone",
+    "orientation": "landscape",
+    "iconCount": 2,
+    "errors": []
+  },
+  "installability": [],
+  "offlineRange": {
+    "status": 206,
+    "range": "bytes 0-255/915164",
+    "bytes": 256
+  }
+}

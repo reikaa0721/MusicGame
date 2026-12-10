@@ -1,0 +1,14 @@
+{
+  "commit": "7cc35d47a7956e499d2f2ed304c08195afa55759",
+  "deployment": "dpl_2KQ2J8MtsVroK387CFXMRJBBNoat",
+  "project": "starwave-circuit",
+  "state": "READY",
+  "target": "production",
+  "production": "https://starwave-circuit.vercel.app",
+  "health": {
+    "httpStatus": 200,
+    "database": "ready",
+    "mode": "blob-postgres"
+  },
+  "verifiedAt": "2026-12-10 16:52:01 UTC"
+}

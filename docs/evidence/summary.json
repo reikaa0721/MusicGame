@@ -1,0 +1,9 @@
+{
+  "activeWindowMinutes": 105,
+  "desktopPassed": 30,
+  "mobilePassed": 10,
+  "followupPassed": 8,
+  "baselineAudioMinutes": 68.11,
+  "firstCommitWindowStartUtc": "2026-12-10T15:33:00+00:00",
+  "verificationFinishedUtc": "2026-12-10T17:18:08.103087+00:00"
+}

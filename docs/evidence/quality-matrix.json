@@ -1,0 +1,57 @@
+{
+  "context": "Pixel 7 915×412 viewport, Chromium 156, 4× CPU CDP throttle, other browser soak running on same 2-vCPU executor",
+  "quality": [
+    {
+      "quality": "Low",
+      "before": [
+        915,
+        412
+      ],
+      "after": [
+        915,
+        412
+      ],
+      "fps": 60,
+      "p95FrameMs": 16.7
+    },
+    {
+      "quality": "Medium",
+      "before": [
+        1144,
+        515
+      ],
+      "after": [
+        1144,
+        515
+      ],
+      "fps": 54,
+      "p95FrameMs": 33.4
+    },
+    {
+      "quality": "High",
+      "before": [
+        1418,
+        639
+      ],
+      "after": [
+        915,
+        412
+      ],
+      "fps": 47,
+      "p95FrameMs": 33.4
+    },
+    {
+      "quality": "Ultra",
+      "before": [
+        1830,
+        824
+      ],
+      "after": [
+        1144,
+        515
+      ],
+      "fps": 41,
+      "p95FrameMs": 50.1
+    }
+  ]
+}

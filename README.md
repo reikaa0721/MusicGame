@@ -31,6 +31,23 @@ npm run dev
 
 ![正式站移动端演奏画面](docs/screenshots/game-landscape.webp)
 
+## 首发曲库
+
+每首曲目可选 NORMAL、HARD 和 EXPERT。10 首曲目均可完整演奏。
+
+| 曲目 | 曲风 | BPM | 时长 |
+| --- | --- | ---: | ---: |
+| VIOLET SIGNAL · 紫罗兰讯号 | Artcore | 168 | 1:31 |
+| AFTERGLOW · 海平线残光 | Future Bass | 144 | 1:46 |
+| RED SHIFT · 赤移协议 | J-Core | 182 | 1:24 |
+| NOCTURNE · 潮汐夜曲 | Piano | 102 | 2:30 |
+| APHELION · 远日点 | Trance | 150 | 1:42 |
+| UNDERTOW · 逆潮 | Drum & Bass | 174 | 1:28 |
+| IGNITION · 脉冲点火 | Hardcore | 190 | 1:20 |
+| GLASS ORBIT · 玻璃轨道 | Electronic | 128 | 2:00 |
+| POLARIS · 北极星来信 | Artcore | 160 | 1:36 |
+| RETURN VECTOR · 归航矢量 | Future Bass | 152 | 1:41 |
+
 ## 架构
 
 Next.js App Router 提供游戏客户端和 Node.js Serverless API。React 负责界面和导航，Canvas 负责实时描绘舞台。Web Audio 的 `AudioContext.currentTime` 提供音乐时钟。客户端判定与服务端重放共享同一个 TypeScript 判定器。
@@ -60,6 +77,10 @@ npm run e2e
 ```
 
 Playwright 默认检查 http://127.0.0.1:3000，可用 `BASE_URL` 改用指定构建。设置 `TEST_DATABASE_URL` 指向隔离测试库后执行 API 集成测试。设置 `RUN_OFFLINE_SYNC=1` 可运行约 90 秒的断网整曲与联网补传验证。Linux WebKit 需要先执行 `npx playwright install --with-deps webkit`，然后设置 `RUN_WEBKIT=1`。测试会创建并移除专用测试账号，并为服务器时限用例修改该账号赛前凭证的时间。
+
+`npm run soak` 在实际浏览器中逐首运行整曲回归。可通过 `SOAK_FROM` 和 `SOAK_TO` 限定从零开始的半开用例区间，`SOAK_OUTPUT` 指定逐行 JSON 日志。
+
+实测结果、复现范围、性能数字和开发耗时见 [测试与交付记录](docs/testing.md)。
 
 ## 素材
 
