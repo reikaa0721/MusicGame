@@ -43,24 +43,38 @@ export class AudioClock {
 }
 
 let context: AudioContext | undefined
-const bufferCache = new Map<string, Promise<AudioBuffer>>()
+const rawAudio = new Map<string, Promise<ArrayBuffer>>()
+let decoded: { url: string; loading: Promise<AudioBuffer> } | undefined
+
+export function preloadAudio(url: string) {
+  const cached = rawAudio.get(url)
+  if (cached) return cached
+  if (rawAudio.size >= 2) rawAudio.delete(rawAudio.keys().next().value!)
+  const download = fetch(url)
+    .then((response) => {
+      if (!response.ok) throw new Error('音频加载失败')
+      return response.arrayBuffer()
+    })
+    .catch((error) => {
+      if (rawAudio.get(url) === download) rawAudio.delete(url)
+      throw error
+    })
+  rawAudio.set(url, download)
+  return download
+}
+
 export async function loadAudio(url: string) {
   context ??= new AudioContext({ latencyHint: 'interactive' })
   const audioContext = context
   await audioContext.resume()
-  if (!bufferCache.has(url)) {
-    if (bufferCache.size >= 3) bufferCache.delete(bufferCache.keys().next().value!)
-    const loading = fetch(url)
-      .then((response) => {
-        if (!response.ok) throw new Error('音频加载失败')
-        return response.arrayBuffer()
-      })
-      .then((data) => audioContext.decodeAudioData(data))
+  if (decoded?.url !== url) {
+    const loading = preloadAudio(url)
+      .then((data) => audioContext.decodeAudioData(data.slice(0)))
       .catch((error) => {
-        bufferCache.delete(url)
+        if (decoded?.loading === loading) decoded = undefined
         throw error
       })
-    bufferCache.set(url, loading)
+    decoded = { url, loading }
   }
-  return { context: audioContext, buffer: await bufferCache.get(url)! }
+  return { context: audioContext, buffer: await decoded.loading }
 }

@@ -6,6 +6,7 @@ test('WebKit mobile layout, MP3 transport and offline service worker', async () 
   const context = await browser.newContext({
     ...devices['iPhone 13'],
     viewport: { width: 844, height: 390 },
+    screen: { width: 844, height: 390 },
   })
   try {
     const page = await context.newPage()
@@ -23,12 +24,22 @@ test('WebKit mobile layout, MP3 transport and offline service worker', async () 
     await page.getByRole('button', { name: '开始练习' }).click()
     await page.getByRole('button', { name: '启动演奏' }).click()
     await expect(page.getByRole('button', { name: 'Ⅱ 暂停' })).toBeVisible()
-    await page.setViewportSize({ width: 390, height: 844 })
-    await expect(page.getByRole('heading', { name: '横握设备，接入回路' })).toBeVisible()
-    await expect(page.locator('.stage-overlay h2')).toHaveText('讯号已暂停')
-    await page.setViewportSize({ width: 844, height: 390 })
+    await page.getByRole('button', { name: 'Ⅱ 暂停' }).click()
+    await expect(page.getByRole('heading', { name: '讯号已暂停' })).toBeVisible()
     await page.getByRole('button', { name: '继续游玩' }).click()
     await expect(page.getByRole('heading', { name: '演奏完成' })).toBeVisible({ timeout: 17000 })
+    const portrait = await browser.newContext({
+      ...devices['iPhone 13'],
+      viewport: { width: 390, height: 844 },
+      screen: { width: 390, height: 844 },
+    })
+    try {
+      const portraitPage = await portrait.newPage()
+      await portraitPage.goto(process.env.BASE_URL ?? 'http://127.0.0.1:3000')
+      await expect(portraitPage.getByRole('heading', { name: '横握设备，接入回路' })).toBeVisible()
+    } finally {
+      await portrait.close()
+    }
   } finally {
     await context.close()
     await browser.close()

@@ -7,3 +7,5 @@ playwright-report
 *.tsbuildinfo
 
 artifacts/
+
+next-env.d.ts

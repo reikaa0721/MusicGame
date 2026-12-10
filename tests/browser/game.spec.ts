@@ -29,6 +29,9 @@ test('desktop routes, rehearsal completion, editor import/export and settings', 
   await page.getByRole('button', { name: '回路档案', exact: false }).click()
   await page.getByRole('button', { name: '汐', exact: true }).click()
   await expect(page.getByRole('heading', { name: '汐', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '事件记录' }).click()
+  await expect(page.getByText('完成 1 次演奏后解锁。')).toBeVisible()
+  await page.getByRole('button', { name: '事件记录' }).click()
   await capture(page, 'desktop-operator')
   await page.getByRole('button', { name: '设为主界面' }).click()
   await back(page)
@@ -37,6 +40,7 @@ test('desktop routes, rehearsal completion, editor import/export and settings', 
   await page.getByRole('button', { name: '播放节拍' }).click()
   await expect(page.getByRole('button', { name: /跟拍/ })).toBeVisible()
   await page.getByRole('combobox', { name: '画质' }).selectOption('3')
+  await page.getByRole('combobox', { name: '输出设备' }).selectOption('bluetooth')
   await capture(page, 'desktop-settings')
   await back(page)
   await page.getByRole('button', { name: '全球排名' }).click()
@@ -54,19 +58,17 @@ test('desktop routes, rehearsal completion, editor import/export and settings', 
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: '导出', exact: true }).click()
   expect((await download).suggestedFilename()).toBe('violet-0.json')
-  await page
-    .locator('input[type=file]')
-    .setInputFiles({
-      name: 'rehearsal.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(
-        JSON.stringify({
-          beats: 8,
-          tempo: [{ beat: 0, bpm: 168 }],
-          notes: [{ beat: 2, lane: 0, kind: 'tap' }],
-        })
-      ),
-    })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'rehearsal.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        beats: 8,
+        tempo: [{ beat: 0, bpm: 168 }],
+        notes: [{ beat: 2, lane: 0, kind: 'tap' }],
+      })
+    ),
+  })
   await expect(page.getByText('已导入谱面')).toBeVisible()
   await capture(page, 'desktop-editor')
   await page.getByRole('button', { name: '测试谱面' }).click()
@@ -223,4 +225,46 @@ test('four simultaneous touch inputs register against actual Web Audio time', as
     '0'
   )
   await context.close()
+})
+
+test('landscape notch and bottom gesture safe areas leave touch controls usable', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    ...devices['iPhone 13'],
+    viewport: { width: 844, height: 390 },
+  })
+  const page = await context.newPage()
+  try {
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: {
+        top: 8,
+        bottom: 22,
+        left: 47,
+        right: 47,
+        topMax: 8,
+        bottomMax: 22,
+        leftMax: 47,
+        rightMax: 47,
+      },
+    })
+    await open(page)
+    const main = page.locator('main')
+    await expect(main).toHaveCSS('padding-left', '47px')
+    await expect(main).toHaveCSS('padding-bottom', '22px')
+    const dock = await page.getByRole('navigation', { name: '游戏功能' }).boundingBox()
+    expect(dock!.x).toBeGreaterThanOrEqual(47)
+    expect(dock!.x + dock!.width).toBeLessThanOrEqual(797)
+    expect(dock!.y + dock!.height).toBeLessThanOrEqual(368)
+    await page.getByRole('button', { name: '新手训练' }).click()
+    await page.getByRole('button', { name: '开始练习' }).click()
+    await page.getByRole('button', { name: '启动演奏' }).click()
+    const pause = await page.getByRole('button', { name: 'Ⅱ 暂停' }).boundingBox()
+    expect(pause!.x).toBeGreaterThanOrEqual(47)
+    expect(pause!.y).toBeGreaterThanOrEqual(8)
+    await capture(page, 'mobile-safe-area')
+  } finally {
+    await context.close()
+  }
 })

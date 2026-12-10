@@ -1,8 +1,8 @@
 'use client'
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
-import { characters, difficulties, palettes, tracks, type Track } from '../lib/catalog'
+import { characters, difficulties, logs, palettes, tracks, type Track } from '../lib/catalog'
 import { chartFor, parseChart, type Chart } from '../lib/chart'
-import { defaults, type Settings } from '../lib/settings'
+import { defaults, outputs, restoreSettings, type Output, type Settings } from '../lib/settings'
 import type { Action, Result } from '../lib/judge'
 import { achievements, earned, type Profile, type RecordEntry } from '../lib/profile'
 import Game from './game'
@@ -72,6 +72,7 @@ function read<T>(key: string, fallback: T): T {
 type Pending = { ticket: string; actions: Action[]; offset: number; player: string }
 type Reservation = { ticket: string; chart: Chart; expires: number; player: string }
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+const localProfileKey = (id?: string | null) => (id ? 'starwave-local-' + id : 'starwave-local')
 const offlineChartKey = (id: string, difficulty: number) => 'starwave-chart-' + id + ':' + difficulty
 const reservedKey = (id: string, difficulty: number) => 'starwave-reserved-' + id + ':' + difficulty
 export default function Page() {
@@ -82,6 +83,7 @@ export default function Page() {
   const [catalog, setCatalog] = useState<Track[]>(tracks)
   const [difficulty, setDifficulty] = useState(0)
   const [operator, setOperator] = useState(0)
+  const [showLog, setShowLog] = useState(false)
   const [local, setLocal] = useState(initial)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [result, setResult] = useState<Result | null>(null)
@@ -148,13 +150,14 @@ export default function Page() {
   }
   function applyProfile(value: Profile | null) {
     setProfile(value)
+    setLocal(read(localProfileKey(value?.id), initial))
     if (value) localStorage.setItem('starwave-linked-player', JSON.stringify(value.id))
     else localStorage.removeItem('starwave-linked-player')
   }
   useEffect(() => {
     setReady(true)
-    setSettings({ ...defaults, ...read('starwave-settings', {}) })
-    setLocal(read('starwave-local', initial))
+    setSettings(restoreSettings(read('starwave-settings', {})))
+    setLocal(read(localProfileKey(read<string | null>('starwave-linked-player', null)), initial))
     applyCatalog(read('starwave-catalog', tracks))
     void api('catalog')
       .then((data) => applyCatalog(data.tracks))
@@ -204,16 +207,31 @@ export default function Page() {
         ?.querySelector('[aria-selected=true]')
         ?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [screen, track])
+  useEffect(() => {
+    if (screen !== 'library' || !navigator.onLine) return
+    const network = (
+      navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+    ).connection
+    if (network?.saveData || network?.effectiveType?.includes('2g')) return
+    const timer = window.setTimeout(() => {
+      void import('../lib/audio')
+        .then(({ preloadAudio }) => preloadAudio('/audio/' + track.id + '.mp3'))
+        .catch(() => {})
+    }, 460)
+    return () => clearTimeout(timer)
+  }, [screen, track.id])
 
   function go(next: Screen) {
     if ((next === 'library' || next === 'board') && track.visible === false) setTrack(visibleCatalog[0])
     setMessage('')
     setProfileOption('edit')
+    setShowLog(false)
     setScreen(next)
   }
   function saveSettings(next: Settings) {
-    setSettings(next)
-    localStorage.setItem('starwave-settings', JSON.stringify(next))
+    const saved = { ...next, delays: { ...next.delays, [next.output]: next.offset } }
+    setSettings(saved)
+    localStorage.setItem('starwave-settings', JSON.stringify(saved))
   }
   function applyCatalog(next: Track[]) {
     setCatalog(next)
@@ -234,7 +252,7 @@ export default function Page() {
     const revision = (run?.id ?? 0) + 1
     ticket.current = null
     void import('../lib/audio')
-      .then(({ loadAudio }) => loadAudio('/audio/' + track.id + '.mp3'))
+      .then(({ preloadAudio }) => preloadAudio('/audio/' + track.id + '.mp3'))
       .catch(() => {})
     const selected = '?track=' + track.id + '&difficulty=' + difficulty
     if (!trial && navigator.onLine) {
@@ -267,7 +285,10 @@ export default function Page() {
     setResult(next)
     go('result')
     if (run?.trial) return
-    const previous = read('starwave-local', initial)
+    const profileKey = localProfileKey(
+      profile?.id ?? read<string | null>('starwave-linked-player', null)
+    )
+    const previous = read(profileKey, initial)
     const plays = previous.plays + 1
     const priorTicket = ticket.current
     const snapshot = {
@@ -282,7 +303,7 @@ export default function Page() {
       ],
     }
     setLocal(snapshot)
-    localStorage.setItem('starwave-local', JSON.stringify(snapshot))
+    localStorage.setItem(profileKey, JSON.stringify(snapshot))
     if (!priorTicket) return
     if (
       priorTicket.reservation &&
@@ -436,7 +457,7 @@ export default function Page() {
                 ◈ <span>{profile?.name ?? '游客档案'}</span>
               </button>
               <button onClick={() => go('settings')} aria-label="设置">
-                ⚙
+                ⚙︎
               </button>
             </div>
           </header>
@@ -602,6 +623,16 @@ export default function Page() {
             </p>
             <h2>{characters[operator].name}</h2>
             <p>{characters[operator].bio}</p>
+            {showLog && (
+              <div className="operator-log">
+                <h3>{logs[operator].chapter}</h3>
+                {(profile?.plays ?? local.plays) >= logs[operator].unlock ? (
+                  <p>{logs[operator].entry}</p>
+                ) : (
+                  <p>完成 {logs[operator].unlock} 次演奏后解锁。</p>
+                )}
+              </div>
+            )}
             <div className="button-line">
               {characters.map((character, index) => (
                 <button
@@ -621,6 +652,9 @@ export default function Page() {
               }}
             >
               设为主界面 <span>↗</span>
+            </button>
+            <button className="log-toggle" aria-pressed={showLog} onClick={() => setShowLog(!showLog)}>
+              事件记录
             </button>
             <p className="notice">{message}</p>
           </article>
@@ -673,6 +707,22 @@ export default function Page() {
       {screen === 'settings' && (
         <section className="panel inner settings">
           <div className="field-list">
+            <label>
+              输出设备
+              <select
+                value={settings.output}
+                onChange={(event) => {
+                  const output = event.target.value as Output
+                  saveSettings({ ...settings, output, offset: settings.delays[output] })
+                }}
+              >
+                {Object.entries(outputs).map(([key, name]) => (
+                  <option value={key} key={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
             {(
               [
                 ['volume', '音乐音量', 0, 1, 0.01, '%'],

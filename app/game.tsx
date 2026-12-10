@@ -83,6 +83,10 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     const keysDown = new Set<string>()
     const judgeState = judge.current
     const duration = beatTime(chart.tempo, chart.beats)
+    const noteDistances = judgeState.notes.map((note) => ({
+      start: distance(note.time),
+      end: distance(note.end),
+    }))
     let raf = 0
     let width = 0
     let height = 0
@@ -101,9 +105,46 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     changes.observe(surface)
     let runway: CanvasGradient
     let edge: CanvasGradient
-    const geometry = () => {
-      const bottom = Math.min(width * 0.81, height * 1.42)
-      return { bottom, horizon: height * 0.02, line: height * 0.81, center: width * 0.5 }
+    let flare: CanvasGradient
+    let road: Path2D
+    let borders: Path2D
+    let dividers: Path2D
+    let paintedStatus: typeof status | undefined
+    let bottom = 0,
+      center = 0,
+      horizon = 0,
+      line = 0
+    function setupTrack() {
+      bottom = Math.min(width * 0.81, height * 1.42)
+      center = width * 0.5
+      horizon = height * 0.02
+      line = height * 0.81
+      runway = ctx.createLinearGradient(0, 0, 0, height)
+      runway.addColorStop(0, '#170b31c7')
+      runway.addColorStop(0.7, '#0f0d29ee')
+      runway.addColorStop(1, '#1d1235ec')
+      edge = ctx.createLinearGradient(0, 0, width, 0)
+      edge.addColorStop(0, accent)
+      edge.addColorStop(0.23, 'transparent')
+      edge.addColorStop(0.77, 'transparent')
+      edge.addColorStop(1, accent)
+      flare = ctx.createLinearGradient(0, line - 63, 0, line + 20)
+      flare.addColorStop(0, 'transparent')
+      flare.addColorStop(0.78, accent)
+      flare.addColorStop(1, 'transparent')
+      road = new Path2D()
+      road.moveTo(planeX(0, 0), horizon)
+      road.lineTo(planeX(4, 0), horizon)
+      road.lineTo(planeX(4, 1.34), planeY(1.34))
+      road.lineTo(planeX(0, 1.34), planeY(1.34))
+      road.closePath()
+      borders = new Path2D()
+      dividers = new Path2D()
+      for (let lane = 0; lane <= 4; lane++) {
+        const path = lane === 0 || lane === 4 ? borders : dividers
+        path.moveTo(planeX(lane, 0), horizon)
+        path.lineTo(planeX(lane, 1.34), planeY(1.34))
+      }
     }
     function send(
       input: Action['input'],
@@ -115,46 +156,45 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       if (statusRef.current !== 'playing' || !clock.current) return
       const lag =
         eventTime === undefined ? 0 : Math.max(0, Math.min(35, performance.now() - eventTime)) / 1000
-      const t = Math.max(inputs.current.at(-1)?.t ?? 0, clock.current.position - lag)
+      const t = Math.max(inputs.current[inputs.current.length - 1]?.t ?? 0, clock.current.position - lag)
       const action = { input, lane, t, id, ...(target === undefined ? {} : { target }) }
       if (input === 'down' || input === 'flick') lanePulse[lane] = clock.current.position
       inputs.current.push(action)
       judgeState.input({ ...action, t: calibratedTime(t, settings.offset) })
     }
     function laneAt(x: number) {
-      const { bottom, center } = geometry()
       return Math.max(0, Math.min(3, Math.floor(((x - center + bottom / 2) * 4) / bottom)))
     }
-    function plane(lane: number, p: number) {
-      const { bottom, center, horizon, line } = geometry()
-      return [center + ((lane - 2) * bottom * (0.19 + 0.81 * p)) / 4, horizon + (line - horizon) * p]
+    function planeX(lane: number, p: number) {
+      return center + ((lane - 2) * bottom * (0.19 + 0.81 * p)) / 4
+    }
+    function planeY(position: number) {
+      return horizon + (line - horizon) * position
     }
     function across(lane: number, p: number, color: string, thickness: number) {
-      const [x, y] = plane(lane, p)
-      const [end] = plane(lane + 1, p)
+      const x = planeX(lane, p)
       ctx.fillStyle = color
-      ctx.fillRect(x + 2, y - thickness * 0.5, end - x - 4, thickness)
+      ctx.fillRect(x + 2, planeY(p) - thickness * 0.5, planeX(lane + 1, p) - x - 4, thickness)
     }
     function render(now: number) {
       const rect = size
       const nextScale = Math.min(devicePixelRatio, [1, 1.25, 1.55, 2][budget] ?? 1)
-      if (width !== rect.width || height !== rect.height || scale !== nextScale) {
+      const resized = width !== rect.width || height !== rect.height || scale !== nextScale
+      if (resized) {
         width = rect.width
         height = rect.height
         scale = nextScale
         surface.width = Math.max(1, Math.round(width * scale))
         surface.height = Math.max(1, Math.round(height * scale))
         ctx.setTransform(scale, 0, 0, scale, 0, 0)
-        runway = ctx.createLinearGradient(0, 0, 0, height)
-        runway.addColorStop(0, '#170b31c7')
-        runway.addColorStop(0.7, '#0f0d29ee')
-        runway.addColorStop(1, '#1d1235ec')
-        edge = ctx.createLinearGradient(0, 0, width, 0)
-        edge.addColorStop(0, accent)
-        edge.addColorStop(0.23, 'transparent')
-        edge.addColorStop(0.77, 'transparent')
-        edge.addColorStop(1, accent)
+        setupTrack()
       }
+      const state = statusRef.current
+      if (state !== 'playing' && paintedStatus === state && !resized) {
+        raf = requestAnimationFrame(render)
+        return
+      }
+      paintedStatus = state
       const time = clock.current?.position ?? 0
       if (statusRef.current === 'playing' && clock.current?.state !== 'running') pause()
       if (statusRef.current === 'playing')
@@ -177,39 +217,31 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.fillRect(0, 0, width, height)
         ctx.globalAlpha = 1
       }
-      const points = [plane(0, 0), plane(4, 0), plane(4, 1.34), plane(0, 1.34)]
-      ctx.beginPath()
-      for (const [x, y] of points) ctx.lineTo(x, y)
-      ctx.closePath()
-      ctx.fillStyle = runway
-      ctx.fill()
-      for (let lane = 0; lane <= 4; lane++) {
-        const [x, y] = plane(lane, 0),
-          [end, base] = plane(lane, 1.34)
-        ctx.beginPath()
-        ctx.moveTo(x, y)
-        ctx.lineTo(end, base)
-        ctx.strokeStyle = lane === 0 || lane === 4 ? accent : '#8374af85'
-        ctx.stroke()
-      }
+      ctx.fillStyle = budget ? runway : '#100b26e6'
+      ctx.fill(road)
+      ctx.strokeStyle = accent
+      ctx.stroke(borders)
+      ctx.strokeStyle = '#8374af85'
+      ctx.stroke(dividers)
       const approach = 1.8 / settings.speed
       const here = distance(visual)
-      const position = (t: number) => Math.pow(Math.max(0, 1 - (distance(t) - here) / approach), 1.55)
+      const position = (point: number) => Math.pow(Math.max(0, 1 - (point - here) / approach), 1.55)
       const lastBeat = Math.ceil(timeBeat(chart.tempo, visual + approach * 2))
       for (let step = Math.max(0, Math.ceil(beat)); step <= lastBeat; step++) {
-        const p = position(beatTime(chart.tempo, step))
+        const p = position(distance(beatTime(chart.tempo, step)))
         if (p <= 0) break
-        const [x, y] = plane(0, p)
-        const [end] = plane(4, p)
+        const x = planeX(0, p)
+        const end = planeX(4, p)
         ctx.fillStyle = step % 4 === 0 ? '#917bbd40' : '#6a608325'
-        ctx.fillRect(x, y, end - x, 1)
+        ctx.fillRect(x, planeY(p), end - x, 1)
       }
       for (let index = Math.max(0, judgeState.cursor - 24); index < judgeState.notes.length; index++) {
         const note = judgeState.notes[index]
-        if (distance(note.time) - here > approach) break
+        const points = noteDistances[index]
+        if (points.start - here > approach) break
         if (judgeState.state[index] || note.end < visual - 0.22) continue
-        const p = Math.min(1.27, position(note.time)),
-          end = Math.min(1.27, position(note.end))
+        const p = Math.min(1.27, position(points.start)),
+          end = Math.min(1.27, position(points.end))
         const color =
           note.kind === 'flick'
             ? '#ff8ebe'
@@ -221,13 +253,10 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         if (note.end > note.time) {
           const lane = note.kind === 'slide' ? note.to! : note.lane
           ctx.beginPath()
-          for (const [x, y] of [
-            plane(note.lane + 0.13, p),
-            plane(note.lane + 0.87, p),
-            plane(lane + 0.87, end),
-            plane(lane + 0.13, end),
-          ])
-            ctx.lineTo(x, y)
+          ctx.moveTo(planeX(note.lane + 0.13, p), planeY(p))
+          ctx.lineTo(planeX(note.lane + 0.87, p), planeY(p))
+          ctx.lineTo(planeX(lane + 0.87, end), planeY(end))
+          ctx.lineTo(planeX(lane + 0.13, end), planeY(end))
           ctx.closePath()
           ctx.fillStyle = color + '66'
           ctx.fill()
@@ -241,22 +270,17 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.shadowBlur = 0
         across(note.lane, p, '#fff4ff', Math.max(1, p * 1.7))
         if (note.kind === 'flick') {
-          const [x, y] = plane(note.lane + 0.5, p)
           ctx.fillStyle = '#fff0f9'
           ctx.textAlign = 'center'
           ctx.font = 'bold 16px system-ui'
-          ctx.fillText('↑', x, y - 8)
+          ctx.fillText('↑', planeX(note.lane + 0.5, p), planeY(p) - 8)
         }
       }
       for (let lane = 0; lane < 4; lane++) {
         const glow = Math.max(0, 1 - (time - lanePulse[lane]) / 0.24)
-        const [left, line] = plane(lane, 1)
-        const [right] = plane(lane + 1, 1)
+        const left = planeX(lane, 1)
+        const right = planeX(lane + 1, 1)
         if (glow > 0) {
-          const flare = ctx.createLinearGradient(0, line - 63, 0, line + 20)
-          flare.addColorStop(0, 'transparent')
-          flare.addColorStop(0.78, accent)
-          flare.addColorStop(1, 'transparent')
           ctx.globalAlpha = glow * 0.38
           ctx.fillStyle = flare
           ctx.fillRect(left + 3, line - 63, right - left - 6, 83)
@@ -264,11 +288,10 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         }
         across(lane, 1, '#efe7ff', 2)
         across(lane, 1.2, '#7a699b70', 1)
-        const [x, y] = plane(lane + 0.5, 1.13)
         ctx.font = '600 15px system-ui'
         ctx.textAlign = 'center'
         ctx.fillStyle = '#b7a6e2'
-        ctx.fillText(touch ? '◇' : 'DFJK'[lane], x, y)
+        ctx.fillText(touch ? '◇' : 'DFJK'[lane], planeX(lane + 0.5, 1.13), planeY(1.13))
       }
       if (judgeState.combo >= 5) {
         ctx.textAlign = 'center'
@@ -279,9 +302,11 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.fillText('C O M B O', width / 2, height * 0.36)
       }
       const feedback = judgeState.feedback
-      if (feedback && time - feedback.t < 0.42) {
-        const age = Math.max(0, time - feedback.t)
-        const [x, y] = plane(feedback.lane + 0.5, 1)
+      const currentBeatTime = calibratedTime(time, settings.offset)
+      if (feedback && currentBeatTime - feedback.t < 0.42) {
+        const age = Math.max(0, currentBeatTime - feedback.t)
+        const x = planeX(feedback.lane + 0.5, 1),
+          y = planeY(1)
         ctx.globalAlpha = 1 - age / 0.42
         ctx.fillStyle = feedback.grade === 'MISS' ? '#ff85a5' : '#e5d0ff'
         ctx.textAlign = 'center'
@@ -318,10 +343,9 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       raf = requestAnimationFrame(render)
     }
     function pointerDown(e: PointerEvent) {
-      if (statusRef.current !== 'playing') return
+      if (statusRef.current !== 'playing' || (e.pointerType === 'mouse' && e.button !== 0)) return
       const rect = surface.getBoundingClientRect()
       const position = e.clientX - rect.left
-      const { center, bottom } = geometry()
       if (Math.abs(position - center) > bottom * 0.56) return
       const lane = laneAt(position)
       controls.set(e.pointerId, {
@@ -427,7 +451,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     }
   }, [chart, settings, track])
   return (
-    <section className="stage" aria-label="游戏舞台">
+    <section className="stage" aria-label="游戏舞台" onContextMenu={(event) => event.preventDefault()}>
       <canvas ref={canvas} aria-label="四轨节奏游玩区域" />
       <div className="game-top">
         <button onClick={status === 'playing' ? pause : quit}>
