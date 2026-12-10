@@ -983,9 +983,13 @@ input[type='file'][hidden] {
 }
 .screen-game .game-top > div:nth-child(2) {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
+  top: calc(100% + 8px);
+  left: 0;
+  max-width: 25vw;
+  padding: 5px 9px;
+  border-left: 2px solid var(--accent);
+  background: #110922b0;
+  text-align: left;
 }
 .game-hud {
   padding: 0.45em 0.75em;

@@ -301,7 +301,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.fillStyle = '#b7a6e2'
         ctx.fillText(touch ? '◇' : 'DFJK'[lane], planeX(lane + 0.5, 1.13), planeY(1.13))
       }
-      if (judgeState.combo >= 5) {
+      if (judgeState.combo > 0) {
         ctx.textAlign = 'center'
         ctx.fillStyle = '#e9dbff75'
         ctx.font = '800 italic ' + Math.round(height * 0.1) + 'px system-ui'
@@ -336,8 +336,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       if (hud.current && now - shown > 90) {
         shown = now
         const result = judgeState.result()
-        hud.current.textContent =
-          String(result.score).padStart(7, '0') + ' · ' + judgeState.combo + ' COMBO'
+        hud.current.textContent = String(result.score).padStart(7, '0')
         progress.current?.style.setProperty('--progress', String(Math.min(1, time / duration)))
       }
       if (time >= duration && !completed) {
@@ -470,7 +469,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           <small>{track.title}</small>
         </div>
         <div ref={hud} className="game-hud">
-          0000000 · 0 COMBO
+          0000000
         </div>
       </div>
       <div ref={progress} className="game-progress" />
