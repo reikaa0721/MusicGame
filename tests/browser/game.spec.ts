@@ -69,7 +69,7 @@ for(const [name,device,width,height] of [
   ['iPhone',devices['iPhone 13'],844,390],['Android',devices['Pixel 7'],915,412],['iPad',devices['iPad (gen 7)'],1080,810],['16x9',devices['iPhone SE'],667,375],['20x9',devices['Pixel 7'],960,432],
 ] as const) {
   test(name+' landscape layout and rotation',async({browser})=>{
-    const context=await browser.newContext({...device,defaultBrowserType:undefined,viewport:{width,height}})
+    const context=await browser.newContext({...device,viewport:{width,height}})
     const page=await context.newPage()
     await open(page)
     if(name==='iPhone')await capture(page,'mobile-home')
@@ -97,7 +97,7 @@ for(const [name,device,width,height] of [
 }
 
 test('mobile real browser CDP touches, blur interruption and audio transport recovery',async({browser})=>{
-  const context=await browser.newContext({...devices['iPhone 13'],defaultBrowserType:undefined,viewport:{width:844,height:390}})
+  const context=await browser.newContext({...devices['iPhone 13'],viewport:{width:844,height:390}})
   const page=await context.newPage()
   await open(page)
   await page.getByRole('button',{name:'新手训练'}).click()
