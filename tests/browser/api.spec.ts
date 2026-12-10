@@ -48,7 +48,21 @@ test('PostgreSQL integration: account, session, anti-cheat, idempotent score and
     expect((await request.post('/api/login',{data:{email,password:'wrong-password'}})).status()).toBe(401)
     const login=await request.post('/api/login',{data:{email,password:'phase-lock-29'}})
     expect((await login.json()).profile.records['violet:0']).toBeDefined()
+    expect((await request.patch('/api/catalog',{data:{track:'glass',name:'Glass',title:'测试',genre:'Electronic',visible:false}})).status()).toBe(403)
+    await pool.query("UPDATE players SET role='admin' WHERE id=$1",[profile.id])
+    const published={...chart,notes:chart.notes.slice(0,3)}
+    expect((await request.post('/api/charts',{data:{...selected,chart:published}})).status()).toBe(200)
+    const bundle=await request.get('/api/charts?track=violet&bundle=1')
+    expect((await bundle.json()).charts[0].notes).toHaveLength(3)
+    expect((await request.delete('/api/charts',{data:selected})).status()).toBe(200)
+    const metadata=await request.patch('/api/catalog',{data:{track:'glass',name:'GLASS ORBIT QA',title:'测试轨道',genre:'Electronic',visible:false}})
+    expect(metadata.status()).toBe(200)
+    expect((await metadata.json()).tracks.find((track:{id:string})=>track.id==='glass').visible).toBe(false)
+    expect((await request.delete('/api/me',{data:{password:'phase-lock-29'}})).status()).toBe(200)
+    expect((await (await request.get('/api/me')).json()).profile).toBeNull()
   } finally {
+    await pool.query("DELETE FROM charts WHERE track='violet' AND difficulty=0")
+    await pool.query("DELETE FROM track_catalog WHERE track='glass'")
     await pool.query('DELETE FROM players WHERE email=$1',[email])
     await pool.end()
   }

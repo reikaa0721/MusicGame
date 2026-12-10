@@ -47,7 +47,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
   useEffect(()=>{
     const surface = canvas.current!
     const ctx = surface.getContext('2d',{alpha:true})!
-    const controls = new Map<number,{lane:number; x:number; y:number; flicked:boolean}>()
+    const controls = new Map<number,{lane:number; lastLane:number; x:number; y:number; lastX:number; lastY:number; lastTime:number; flicked:boolean}>()
     const keys = ['KeyD','KeyF','KeyJ','KeyK']
     const distance=scrollClock(chart)
     const accent=palettes[track.theme]
@@ -261,7 +261,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       const {center,bottom}=geometry()
       if (Math.abs(position-center)>bottom*.56) return
       const lane=laneAt(position)
-      controls.set(e.pointerId,{lane,x:e.clientX,y:e.clientY,flicked:false})
+      controls.set(e.pointerId,{lane,lastLane:lane,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,lastTime:e.timeStamp,flicked:false})
       surface.setPointerCapture(e.pointerId)
       send('down',lane,e.pointerId)
     }
@@ -269,8 +269,16 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       const current=controls.get(e.pointerId)
       if (!current) return
       const lane=laneAt(e.clientX-surface.getBoundingClientRect().left)
-      if (lane!==current.lane) send('move',current.lane,e.pointerId,lane)
-      if (!current.flicked && Math.hypot(e.clientX-current.x,e.clientY-current.y)>23) {
+      if (lane!==current.lastLane) {
+        send('move',current.lane,e.pointerId,lane)
+        current.lastLane=lane
+      }
+      const travel=Math.hypot(e.clientX-current.x,e.clientY-current.y)
+      const velocity=Math.hypot(e.clientX-current.lastX,e.clientY-current.lastY)/Math.max(5,e.timeStamp-current.lastTime)
+      current.lastX=e.clientX
+      current.lastY=e.clientY
+      current.lastTime=e.timeStamp
+      if (!current.flicked&&travel>21&&velocity>.2) {
         send('flick',current.lane,e.pointerId)
         current.flicked=true
       }
@@ -305,7 +313,7 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
       keysDown.clear()
     }
     function hidden() {if (document.hidden) pause()}
-    const portrait=matchMedia('(orientation: portrait) and (max-width: 750px)')
+    const portrait=matchMedia('(orientation: portrait) and (max-width: 1100px)')
     function rotated() {if (portrait.matches) pause()}
     surface.addEventListener('pointerdown',pointerDown)
     surface.addEventListener('pointermove',pointerMove)

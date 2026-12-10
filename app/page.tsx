@@ -35,14 +35,15 @@ export default function Page() {
   const [screen,setScreen]=useState<Screen>('opening')
   const [ready,setReady]=useState(false)
   const [settings,setSettings]=useState<Settings>(defaults)
-  const [track,setTrack]=useState(tracks[0])
+  const [track,setTrack]=useState<Track>(tracks[0])
+  const [catalog,setCatalog]=useState<Track[]>(tracks)
   const [difficulty,setDifficulty]=useState(0)
   const [operator,setOperator]=useState(0)
   const [local,setLocal]=useState(initial)
   const [profile,setProfile]=useState<Profile|null>(null)
   const [result,setResult]=useState<Result|null>(null)
   const [message,setMessage]=useState('')
-  const [run,setRun]=useState<{chart:Chart;id:number;trial:boolean;back:Screen}|null>(null)
+  const [run,setRun]=useState<{chart:Chart;id:number;trial:boolean;back:Screen;track:Track}|null>(null)
   const [ranking,setRanking]=useState<{name:string;score:number;rank:string}[]>([])
   const [rankingStatus,setRankingStatus]=useState('')
   const [register,setRegister]=useState(false)
@@ -52,6 +53,7 @@ export default function Page() {
   const carousel=useRef<HTMLDivElement>(null)
   const drafts=useRef<Record<string,Chart>>({})
   const activeTheme=screen==='characters'?operator:screen==='library'||screen==='result'||screen==='game'?track.theme:settings.theme
+  const visibleCatalog=catalog.filter(item=>item.visible!==false)
   const key=track.id+':'+difficulty
   const best=profile?.records[key]&&profile.records[key].score>=(local.records[key]?.score??0)?profile.records[key]:local.records[key]
 
@@ -75,8 +77,10 @@ export default function Page() {
     setReady(true)
     setSettings({...defaults,...read('starwave-settings',{})})
     setLocal(read('starwave-local',initial))
+    applyCatalog(read('starwave-catalog',tracks))
+    void api('catalog').then(data=>applyCatalog(data.tracks)).catch(()=>{})
     void sync()
-    const online=()=>void sync()
+    const online=()=>{void sync();void api('catalog').then(data=>applyCatalog(data.tracks)).catch(()=>{})}
     window.addEventListener('online',online)
     if ('serviceWorker' in navigator && process.env.NODE_ENV==='production') void navigator.serviceWorker.register('/sw.js').catch(()=>{})
     return ()=>window.removeEventListener('online',online)
@@ -95,10 +99,21 @@ export default function Page() {
     if(screen==='library') carousel.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest',inline:'center'})
   },[screen,track])
 
-  function go(next:Screen) {setMessage('');setProfileOption('edit');setScreen(next)}
+  function go(next:Screen) {
+    if((next==='library'||next==='board')&&track.visible===false)setTrack(visibleCatalog[0])
+    setMessage('');setProfileOption('edit');setScreen(next)
+  }
   function saveSettings(next:Settings) {setSettings(next);localStorage.setItem('starwave-settings',JSON.stringify(next))}
-  function choose(delta:number) {setTrack(tracks[(tracks.indexOf(track)+delta+tracks.length)%tracks.length])}
-  async function begin(chart=chartFor(track,difficulty),trial=false,back:Screen='library') {
+  function applyCatalog(next:Track[]) {
+    setCatalog(next)
+    setTrack(current=>next.find(item=>item.id===current.id)??next[0])
+    localStorage.setItem('starwave-catalog',JSON.stringify(next))
+  }
+  function choose(delta:number) {
+    const index=visibleCatalog.findIndex(item=>item.id===track.id)
+    setTrack(visibleCatalog[(index+delta+visibleCatalog.length)%visibleCatalog.length])
+  }
+  async function begin(chart=chartFor(tracks.find(item=>item.id===track.id)??track,difficulty),trial=false,back:Screen='library') {
     if(busy)return
     setBusy(true)
     const revision=(run?.id??0)+1
@@ -122,7 +137,7 @@ export default function Page() {
         localStorage.removeItem(reservedKey(track.id,difficulty))
       } else chart=read(offlineChartKey(track.id,difficulty),chart)
     }
-    setRun({chart,id:revision,trial,back})
+    setRun({chart,id:revision,trial,back,track})
     go('game')
     setBusy(false)
   }
@@ -179,7 +194,7 @@ export default function Page() {
         localStorage.setItem(reservedKey(track.id,difficulty),JSON.stringify(reservation))
       }
       difficulties.forEach((_,level)=>{
-        const chart=(level===difficulty?data?.chart:null)??pack?.charts?.[level]??chartFor(track,level)
+        const chart=(level===difficulty?data?.chart:null)??pack?.charts?.[level]??chartFor(tracks.find(item=>item.id===track.id)??track,level)
         localStorage.setItem(offlineChartKey(track.id,level),JSON.stringify(chart))
       })
       setMessage(track.name+(data?.ticket?' 已下载，本难度保留一次可同步演奏':' 已可离线演奏'))
@@ -219,10 +234,10 @@ export default function Page() {
         <div className="notice" aria-live="polite">{message}</div>
         </div>
       </div>
-      <div className="selector"><button aria-label="上一首" onClick={()=>choose(-1)}>‹</button><div className="carousel" ref={carousel} role="tablist" aria-label="歌曲">{tracks.map(song=><button key={song.id} role="tab" aria-selected={song===track} onClick={()=>setTrack(song)}><img src={'/art/'+song.id+'.webp'} alt=""/><span>{song.name}</span></button>)}</div><button aria-label="下一首" onClick={()=>choose(1)}>›</button></div>
+      <div className="selector"><button aria-label="上一首" onClick={()=>choose(-1)}>‹</button><div className="carousel" ref={carousel} role="tablist" aria-label="歌曲">{visibleCatalog.map(song=><button key={song.id} role="tab" aria-selected={song.id===track.id} onClick={()=>setTrack(song)}><img src={'/art/'+song.id+'.webp'} alt=""/><span>{song.name}</span></button>)}</div><button aria-label="下一首" onClick={()=>choose(1)}>›</button></div>
     </section>}
     {screen==='characters'&&<section className="archive inner"><div className="archive-art"/><article><p className="eyebrow">{characters[operator].alias} / {characters[operator].job}</p><h2>{characters[operator].name}</h2><p>{characters[operator].bio}</p><div className="button-line">{characters.map((character,index)=><button aria-pressed={operator===index} key={character.alias} onClick={()=>setOperator(index)}>{character.name}</button>)}</div><button className="primary" onClick={()=>{saveSettings({...settings,theme:operator});setMessage('主界面已切换')}}>设为主界面 <span>↗</span></button><p className="notice">{message}</p></article></section>}
-    {screen==='game'&&run&&<Game key={run.id} track={track} chart={run.chart} settings={settings} finish={(next,actions)=>void finish(next,actions)} quit={()=>go(run.back)} restart={()=>begin(run.chart,run.trial,run.back)}/>}
+    {screen==='game'&&run&&<Game key={run.id} track={run.track} chart={run.chart} settings={settings} finish={(next,actions)=>void finish(next,actions)} quit={()=>go(run.back)} restart={()=>begin(run.chart,run.trial,run.back)}/>}
     {screen==='result'&&result&&<section className="results inner"><div className="rank-emblem"><span>{result.rank}</span></div><div className="result-info"><p className="eyebrow">{track.name} · {run?.trial?'练习':difficulties[difficulty]}</p><h2>{String(result.score).padStart(7,'0')}</h2><p>{(result.accuracy*100).toFixed(2)}% 准确率 · {result.combo} 最大连击</p><div className="judgments">{Object.entries(result.counts).map(([grade,count])=><div key={grade}><small>{grade}</small><strong>{count}</strong></div>)}</div><div className="button-line"><button className="primary" onClick={()=>run&&begin(run.chart,run.trial,run.back)}>再演奏一次 <span>↗</span></button><button onClick={()=>go(run?.back??'library')}>返回</button></div><p className="notice" aria-live="polite">{message}</p></div></section>}
     {screen==='settings'&&<section className="panel inner settings">
       <div className="field-list">
@@ -257,9 +272,9 @@ export default function Page() {
         <div className="button-line"><button className="primary" disabled={busy}>{register?'建立账号':'连接云存档'}</button><button type="button" onClick={()=>setRegister(!register)}>{register?'已有账号':'注册'}</button></div>
       </form>}<p className="notice" aria-live="polite">{message}</p></div>
     </section>}
-    {screen==='board'&&<section className="panel inner leaderboard"><div className="button-line"><select aria-label="排行榜曲目" value={track.id} onChange={e=>setTrack(tracks.find(song=>song.id===e.target.value)!)}>{tracks.map(song=><option key={song.id} value={song.id}>{song.name}</option>)}</select><select aria-label="排行榜难度" value={difficulty} onChange={e=>setDifficulty(Number(e.target.value))}>{difficulties.map((level,index)=><option key={level} value={index}>{level}</option>)}</select></div><p role="status">{rankingStatus}</p><ol>{ranking.map((entry,index)=><li key={index}><b>{String(index+1).padStart(2,'0')}</b><span>{entry.name}</span><strong>{entry.score.toLocaleString()} · {entry.rank}</strong></li>)}</ol></section>}
+    {screen==='board'&&<section className="panel inner leaderboard"><div className="button-line"><select aria-label="排行榜曲目" value={track.id} onChange={e=>setTrack(visibleCatalog.find(song=>song.id===e.target.value)!)}>{visibleCatalog.map(song=><option key={song.id} value={song.id}>{song.name}</option>)}</select><select aria-label="排行榜难度" value={difficulty} onChange={e=>setDifficulty(Number(e.target.value))}>{difficulties.map((level,index)=><option key={level} value={index}>{level}</option>)}</select></div><p role="status">{rankingStatus}</p><ol>{ranking.map((entry,index)=><li key={index}><b>{String(index+1).padStart(2,'0')}</b><span>{entry.name}</span><strong>{entry.score.toLocaleString()} · {entry.rank}</strong></li>)}</ol></section>}
     {screen==='tutorial'&&<section className="panel inner tutorial"><div className="training-grid">{[['TAP','到达判定线时，按下对应轨道。','●'],['HOLD','持续按住，等尾端穿过判定线。','━'],['SLIDE','按住并划向终点轨道。键盘按住起始键，再按目标键。','↝'],['FLICK','按住触点后快速划动。键盘按 Shift 加轨道键。','↑']].map(([name,tip,icon])=><article key={name}><i>{icon}</i><b>{name}</b><p>{tip}</p></article>)}</div><button className="primary" onClick={()=>begin({tempo:[{beat:0,bpm:track.bpm}],beats:28,notes:[{beat:4,lane:0,kind:'tap'},{beat:6,lane:1,kind:'tap'},{beat:8,lane:2,kind:'hold',length:2},{beat:12,lane:2,kind:'slide',to:3,length:2},{beat:16,lane:0,kind:'flick'},{beat:20,lane:1,kind:'tap'},{beat:20,lane:2,kind:'tap'}]},true,'tutorial')}>开始练习 <span>↗</span></button></section>}
-    {screen==='editor'&&<Editor drafts={drafts.current} track={track} setTrack={setTrack} difficulty={difficulty} setDifficulty={setDifficulty} administrator={profile?.role==='admin'} onPublish={chart=>api('charts',{track:track.id,difficulty,chart}).then(()=>{})} onTest={chart=>begin(chart,true,'editor')}/>}
+    {screen==='editor'&&<Editor drafts={drafts.current} catalog={catalog} track={track} setTrack={setTrack} difficulty={difficulty} setDifficulty={setDifficulty} administrator={profile?.role==='admin'} onPublish={chart=>api('charts',{track:track.id,difficulty,chart}).then(()=>{})} onReset={()=>api('charts',{track:track.id,difficulty},'DELETE').then(data=>data.chart)} onMetadata={values=>api('catalog',{track:track.id,...values},'PATCH').then(data=>applyCatalog(data.tracks))} onTest={chart=>begin(chart,true,'editor')}/>}
     <aside className="rotate"><Logo size={76}/><p className="eyebrow">STARWAVE CIRCUIT</p><h2>横握设备，接入回路</h2><p>旋转手机以进入横屏。</p></aside>
   </main>
 }

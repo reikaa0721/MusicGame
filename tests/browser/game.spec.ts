@@ -66,7 +66,7 @@ test('desktop routes, rehearsal completion, editor import/export and settings',a
 })
 
 for(const [name,device,width,height] of [
-  ['iPhone',devices['iPhone 13'],844,390],['Android',devices['Pixel 7'],915,412],['iPad',devices['iPad (gen 7)'],1080,810],['16x9',devices['iPhone SE'],667,375],['20x9',devices['Pixel 7'],960,432],
+  ['iPhone',devices['iPhone 13'],844,390],['18x9',devices['Pixel 7'],820,410],['Android',devices['Pixel 7'],915,412],['iPad',devices['iPad (gen 7)'],1080,810],['16x9',devices['iPhone SE'],667,375],['20x9',devices['Pixel 7'],960,432],
 ] as const) {
   test(name+' landscape layout and rotation',async({browser})=>{
     const context=await browser.newContext({...device,viewport:{width,height}})
@@ -85,7 +85,7 @@ for(const [name,device,width,height] of [
     expect(launch).not.toBeNull()
     expect(launch!.y+launch!.height).toBeLessThan(height)
     if(name==='iPhone')await capture(page,'mobile-library')
-    if(name!=='iPad'){
+    {
       await page.setViewportSize({width:height,height:width})
       await expect(page.getByRole('heading',{name:'横握设备，接入回路'})).toBeVisible()
       if(name==='iPhone')await capture(page,'mobile-portrait')

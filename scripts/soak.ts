@@ -61,15 +61,17 @@ async function exercise(page:Page,track:Track,level:number,kind:string) {
       if(t>=duration+.3)clearInterval(timer)
     },4)
     let previous=0,frames=0,maxGap=0
-    function measure(now:number) {
-      if(previous)maxGap=Math.max(maxGap,now-previous)
-      previous=now
-      frames++
-      const span=audio!.context.currentTime-audio!.start
-      runtime.soakStats={span,frames,maxGap,audioDuration:audio!.duration}
-      if(span<duration)requestAnimationFrame(measure)
+    const sampler={
+      measure(now:number) {
+        if(previous)maxGap=Math.max(maxGap,now-previous)
+        previous=now
+        frames++
+        const span=audio.context.currentTime-audio.start
+        runtime.soakStats={span,frames,maxGap,audioDuration:audio.duration}
+        if(span<duration)requestAnimationFrame(sampler.measure)
+      },
     }
-    requestAnimationFrame(measure)
+    requestAnimationFrame(sampler.measure)
   },{notes,duration})
   await page.getByRole('heading',{name:'演奏完成'}).waitFor({timeout:(duration+25)*1000})
   const stats=await page.evaluate(()=>(window as TestWindow).soakStats!)

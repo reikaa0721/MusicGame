@@ -13,7 +13,7 @@ export const tracks = [
   id: String(id), name: String(name), title: String(title), genre: String(genre),
   bpm: Number(bpm), theme: Number(theme), root: Number(root), beats: 256,
 }))
-export type Track = typeof tracks[number]
+export type Track = typeof tracks[number] & {visible?:boolean}
 export const difficulties = ['NORMAL', 'HARD', 'EXPERT'] as const
 export const palettes = ['#bf9dff', '#79eff2', '#ffb05e', '#ff86bc']
 export const characters = [

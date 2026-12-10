@@ -12,7 +12,7 @@ function grade(delta:number): Grade {
 export class Judge {
   cursor = 0
   state: (Grade | undefined)[]
-  active = new Map<number,{index:number; grade:Grade; moved:boolean}>()
+  active = new Map<number,{index:number; grade:Grade; position:number}>()
   private heldIndices = new Set<number>()
   counts = {PERFECT:0, GREAT:0, GOOD:0, MISS:0}
   combo = 0
@@ -43,7 +43,7 @@ export class Judge {
       if (endingId!==undefined && endingTime<=deadline) {
         const hold=this.active.get(endingId)!
         const note=this.notes[hold.index]
-        this.resolve(hold.index,note.kind==='slide'&&!hold.moved?'MISS':hold.grade,endingTime)
+        this.resolve(hold.index,note.kind==='slide'&&hold.position!==note.to?'MISS':hold.grade,endingTime)
         this.heldIndices.delete(hold.index)
         this.active.delete(endingId)
       } else if (deadline<t) {
@@ -60,9 +60,9 @@ export class Judge {
     const hold = this.active.get(id)
     if (hold) {
       const note = this.notes[hold.index]
-      if (input === 'move' && target === note.to) hold.moved = true
+      if (input === 'move' && target !== undefined) hold.position = target
       if (input === 'up') {
-        this.resolve(hold.index, t >= note.end - .085 && (note.kind !== 'slide' || hold.moved) ? hold.grade : 'MISS', t)
+        this.resolve(hold.index, t >= note.end - .085 && (note.kind !== 'slide' || hold.position===note.to) ? hold.grade : 'MISS', t)
         this.heldIndices.delete(hold.index)
         this.active.delete(id)
       }
@@ -84,7 +84,7 @@ export class Judge {
     const note = this.notes[chosen]
     if (note.kind === 'hold' || note.kind === 'slide') {
       this.heldIndices.add(chosen)
-      this.active.set(id,{index:chosen,grade:result,moved:false})
+      this.active.set(id,{index:chosen,grade:result,position:note.lane})
     }
     else this.resolve(chosen,result,t)
   }

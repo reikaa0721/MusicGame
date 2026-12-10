@@ -3,7 +3,7 @@ import {put} from '@vercel/blob'
 import {NextResponse,NextRequest} from 'next/server'
 import {z} from 'zod'
 import {beatTime,chartFor,parseChart,type Chart} from '../../../lib/chart'
-import {tracks} from '../../../lib/catalog'
+import {tracks,type Track} from '../../../lib/catalog'
 import {blobDatabaseEnabled,inBlobDatabase} from '../../../lib/blob-db'
 import {earned} from '../../../lib/profile'
 import {replayChart,replaySchema} from '../../../lib/replay'
@@ -45,6 +45,14 @@ async function currentChart({track,difficulty}:Selection):Promise<Chart> {
   const result=await db().query('SELECT content FROM charts WHERE track=$1 AND difficulty=$2',[track,difficulty])
   return result.rows[0]?.content??base
 }
+async function curatedTracks():Promise<Track[]> {
+  if(!databaseMode())return tracks
+  const entries=(await db().query('SELECT track,name,title,genre,visible FROM track_catalog')).rows
+  return tracks.map(track=>{
+    const metadata=entries.find(entry=>entry.track===track.id)
+    return metadata?{...track,name:metadata.name,title:metadata.title,genre:metadata.genre,visible:metadata.visible}:track
+  })
+}
 async function dispatch(request:NextRequest,context:Context) {
   const route=(await context.params).route.join('/')
   const method=request.method
@@ -72,7 +80,7 @@ async function dispatch(request:NextRequest,context:Context) {
       }
       return json({chart:await currentChart(selection.parse(params))})
     }
-    if(route==='catalog') return json({tracks})
+    if(route==='catalog') return json({tracks:await curatedTracks()})
     if(route==='board') {
       const {track,difficulty}=selection.parse(params)
       await throttle(request,'board',90)
@@ -157,6 +165,28 @@ async function dispatch(request:NextRequest,context:Context) {
       return json({result,profile:await profileFor(player,client)},201)
     })
   }
+  if(method==='PATCH'&&route==='catalog') {
+    if((await profileFor(player)).role!=='admin')throw new ApiError(403,'只有管理员可以编辑曲库')
+    const data=z.object({
+      track:z.string().refine(id=>tracks.some(track=>track.id===id)),
+      name:z.string().trim().min(1).max(30),
+      title:z.string().trim().min(1).max(30),
+      genre:z.string().trim().min(1).max(26),
+      visible:z.boolean(),
+    }).parse(await body(request))
+    // The entry track stays visible as the initial selection and training audio.
+    if(data.track===tracks[0].id&&!data.visible)throw new ApiError(400,'入门曲目须保留在曲库中')
+    await db().query(`INSERT INTO track_catalog(track,name,title,genre,visible) VALUES($1,$2,$3,$4,$5)
+      ON CONFLICT(track) DO UPDATE SET name=excluded.name,title=excluded.title,
+      genre=excluded.genre,visible=excluded.visible,updated_at=now()`,[data.track,data.name,data.title,data.genre,data.visible])
+    return json({tracks:await curatedTracks()})
+  }
+  if(method==='DELETE'&&route==='charts') {
+    if((await profileFor(player)).role!=='admin')throw new ApiError(403,'只有管理员可以恢复正式谱面')
+    const {track,difficulty}=selection.parse(await body(request))
+    await db().query('DELETE FROM charts WHERE track=$1 AND difficulty=$2',[track,difficulty])
+    return json({chart:await currentChart({track,difficulty})})
+  }
   if(method==='POST'&&route==='charts') {
     if((await profileFor(player)).role!=='admin')throw new ApiError(403,'只有管理员可以发布正式谱面')
     const data=z.object({chart:z.unknown()}).passthrough().parse(await body(request))
@@ -189,7 +219,7 @@ async function respond(request:NextRequest,context:Context) {
 }
 async function handle(request:NextRequest,context:Context) {
   const route=(await context.params).route.join('/')
-  if(!blobDatabaseEnabled()||route==='catalog'||(route==='me'&&!request.cookies.has('starwave_session')))return respond(request,context)
+  if(!blobDatabaseEnabled()||(route==='me'&&!request.cookies.has('starwave_session')))return respond(request,context)
   try {return await inBlobDatabase(()=>respond(new NextRequest(request.clone()),context))}
   catch(error){
     console.error('Starwave database:',error instanceof Error?error.name:'unknown')
