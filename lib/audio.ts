@@ -4,6 +4,7 @@ export class AudioClock {
   private gain: GainNode
   private started = 0
   private offset = 0
+  private disposed = false
   constructor(
     readonly buffer: AudioBuffer,
     context: AudioContext,
@@ -22,7 +23,7 @@ export class AudioClock {
   }
   async play() {
     await this.context.resume()
-    if (this.source) return
+    if (this.source || this.disposed) return
     this.source = this.context.createBufferSource()
     this.source.buffer = this.buffer
     this.source.connect(this.gain)
@@ -37,6 +38,7 @@ export class AudioClock {
     this.source = undefined
   }
   dispose() {
+    this.disposed = true
     this.pause()
     this.gain.disconnect()
   }

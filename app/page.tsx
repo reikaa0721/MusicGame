@@ -51,17 +51,29 @@ function Logo({ size = 39 }: { size?: number }) {
   )
 }
 async function api(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
-  const response = await fetch('/api/' + path, {
-    method,
-    ...(body === undefined
-      ? {}
-      : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
-  })
-  const data = await response.json()
-  if (!response.ok)
-    throw Object.assign(new Error(data.error || '云端服务暂不可用'), { status: response.status })
-  return data
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), path === 'scores' ? 18000 : 10500)
+  try {
+    const response = await fetch('/api/' + path, {
+      method,
+      signal: controller.signal,
+      ...(body === undefined
+        ? {}
+        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    })
+    const data = await response.json().catch(() => null)
+    if (!response.ok)
+      throw Object.assign(new Error(data?.error || '云端服务暂不可用'), { status: response.status })
+    if (data === null) throw new TypeError('云端响应不完整')
+    return data
+  } catch (error) {
+    if (controller.signal.aborted) throw new TypeError('云端连接超时')
+    throw error
+  } finally {
+    window.clearTimeout(timeout)
+  }
 }
+
 function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback
@@ -255,17 +267,22 @@ export default function Page() {
       .then(({ preloadAudio }) => preloadAudio('/audio/' + track.id + '.mp3'))
       .catch(() => {})
     const selected = '?track=' + track.id + '&difficulty=' + difficulty
+    let loaded = false
     if (!trial && navigator.onLine) {
       const response = await (
         profile ? api('runs', { track: track.id, difficulty }) : api('charts' + selected)
       ).catch(() => null)
       if (response?.chart) {
-        chart = parseChart(response.chart)
-        localStorage.setItem(offlineChartKey(track.id, difficulty), JSON.stringify(chart))
+        try {
+          chart = parseChart(response.chart)
+          loaded = true
+          localStorage.setItem(offlineChartKey(track.id, difficulty), JSON.stringify(chart))
+        } catch {}
       }
-      if (response?.ticket && profile) ticket.current = { id: response.ticket, player: profile.id }
+      if (loaded && response?.ticket && profile)
+        ticket.current = { id: response.ticket, player: profile.id }
     }
-    if (!trial && !ticket.current && !navigator.onLine) {
+    if (!trial && !loaded) {
       const reservation = read<Reservation | null>(reservedKey(track.id, difficulty), null)
       const player = read<string | null>('starwave-linked-player', null)
       if (reservation && reservation.player === player && reservation.expires > Date.now()) {

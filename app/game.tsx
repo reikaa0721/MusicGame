@@ -22,6 +22,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
   const progress = useRef<HTMLDivElement>(null)
   const clock = useRef<AudioClock | null>(null)
   const [status, setStatus] = useState<'ready' | 'loading' | 'playing' | 'paused' | 'error'>('ready')
+  const [issue, setIssue] = useState('')
   const statusRef = useRef(status)
   const judge = useRef(new Judge(timeChart(chart)))
   const inputs = useRef<Action[]>([])
@@ -39,9 +40,15 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       if (!clock.current) {
         const { context, buffer } = await loadAudio('/audio/' + track.id + '.mp3')
         if (!canvas.current) return
+        if (beatTime(chart.tempo, chart.beats) > buffer.duration + 0.25) {
+          setIssue('谱面长度超过曲目音频，请缩短时间轴后重试。')
+          transition('error')
+          return
+        }
         clock.current = new AudioClock(buffer, context, settings.volume)
       }
       await clock.current.play()
+      if (!canvas.current || !clock.current) return
       if (document.hidden || matchMedia('(orientation: portrait) and (max-width: 1100px)').matches) {
         clock.current.pause()
         transition('paused')
@@ -49,6 +56,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       }
       transition('playing')
     } catch {
+      setIssue('检查网络或下载离线资源后重试。')
       transition('error')
     }
   }
@@ -480,6 +488,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
                     : track.name}
             </h2>
             {status === 'ready' && <p>音符到达判定线时触击 · 键盘 D F J K</p>}
+            {status === 'error' && <p>{issue}</p>}
             <div className="button-line">
               {status !== 'loading' && (
                 <button className="primary" onClick={play}>

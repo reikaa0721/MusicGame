@@ -51,6 +51,20 @@ test('60 Hz and 120 Hz simulated renderer scheduling preserves judgments', async
         })
         return frames
       })
+      const observedCallbackHz = await cadence
+      const audioAdvanceAfterStall =
+        frequency === 60
+          ? await page.evaluate(() => {
+              const clock = (
+                window as Window & { clockProbe?: { context: BaseAudioContext; start: number } }
+              ).clockProbe!
+              const before = clock.context.currentTime
+              const begin = performance.now()
+              while (performance.now() - begin < 350) {}
+              return Math.round((clock.context.currentTime - before) * 1000)
+            })
+          : null
+      if (audioAdvanceAfterStall !== null) expect(audioAdvanceAfterStall).toBeGreaterThan(250)
       await page.waitForFunction(() => {
         const clock = (window as Window & { clockProbe?: { context: BaseAudioContext; start: number } })
           .clockProbe
@@ -61,7 +75,7 @@ test('60 Hz and 120 Hz simulated renderer scheduling preserves judgments', async
       await expect(
         page.locator('.judgments div').filter({ hasText: 'PERFECT' }).locator('strong')
       ).toHaveText('1')
-      report.push({ requestedHz: frequency, observedCallbackHz: await cadence, perfect: 1 })
+      report.push({ requestedHz: frequency, observedCallbackHz, perfect: 1, audioAdvanceAfterStall })
     } finally {
       await context.close()
     }
