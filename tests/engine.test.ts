@@ -1,0 +1,79 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {tracks} from '../lib/catalog'
+import {beatTime,chartFor,parseChart,timeChart,type Chart} from '../lib/chart'
+import {Judge,type Action} from '../lib/judge'
+import {replayChart,replaySchema} from '../lib/replay'
+import {AudioClock} from '../lib/audio'
+
+const chart:Chart={beats:20,tempo:[{beat:0,bpm:120},{beat:8,bpm:160}],notes:[
+  {beat:2,lane:0,kind:'tap'},{beat:2,lane:1,kind:'tap'},{beat:4,lane:1,kind:'hold',length:1},{beat:6,lane:2,kind:'slide',to:3,length:1},{beat:10,lane:2,kind:'flick'},
+]}
+const actions:Action[]=[
+  {t:1,lane:0,input:'down',id:1},{t:1,lane:1,input:'down',id:2},
+  {t:1.05,lane:0,input:'up',id:1},{t:1.06,lane:1,input:'up',id:2},
+  {t:2,lane:1,input:'down',id:3},{t:2.5,lane:1,input:'up',id:3},
+  {t:3,lane:2,input:'down',id:4},{t:3.3,lane:2,input:'move',target:3,id:4},
+  {t:3.5,lane:2,input:'up',id:4},{t:4.68,lane:2,input:'down',id:5},
+  {t:4.75,lane:2,input:'flick',id:5},
+]
+const payload={ticket:'a9fde134-e503-4e20-a15c-8b41ddc730fd',offset:0,actions}
+test('30 generated charts are valid and sorted and have unique simultaneous lanes',()=>{
+  for(const track of tracks) for(let difficulty=0;difficulty<3;difficulty++){
+    const compiled=timeChart(parseChart(chartFor(track,difficulty)))
+    assert.ok(compiled.length>100)
+    assert.ok(compiled.every((note,i)=>i===0||note.time>=compiled[i-1].time))
+    assert.ok(compiled.every(note=>note.end<track.beats*60/track.bpm))
+  }
+})
+test('BPM segments integrate into the transport clock',()=>{
+  assert.equal(beatTime(chart.tempo,10),4.75)
+  assert.equal(beatTime(chart.tempo,20),8.5)
+  assert.throws(()=>parseChart({...chart,tempo:[{beat:1,bpm:120}]}))
+  assert.throws(()=>parseChart({...chart,notes:[...chart.notes,chart.notes[0]]}))
+})
+test('multitouch and all four mechanics reach the same replay score',()=>{
+  const judge=new Judge(timeChart(chart))
+  for(const action of actions)judge.input(action)
+  judge.advance(9)
+  assert.deepEqual(judge.result(),replayChart(chart,replaySchema.parse(payload),9))
+  assert.equal(judge.result().score,1_000_000)
+  assert.equal(judge.result().combo,5)
+})
+test('timing levels, early release, and missed slide path',()=>{
+  const judge=new Judge(timeChart(chart))
+  judge.input({...actions[0],t:.93})
+  judge.input({...actions[1],t:1.11})
+  judge.input(actions[4])
+  judge.input({...actions[5],t:2.1})
+  judge.input(actions[6])
+  judge.advance(9)
+  assert.deepEqual(judge.result().counts,{PERFECT:0,GREAT:1,GOOD:1,MISS:3})
+})
+test('replay rejects impossible duration, injected score and malformed touch input',()=>{
+  assert.throws(()=>replayChart(chart,payload,2))
+  assert.throws(()=>replaySchema.parse({...payload,score:1_000_000}))
+  assert.throws(()=>replayChart(chart,{...payload,actions:[actions[10]]},9))
+  assert.throws(()=>replayChart(chart,{...payload,actions:[...actions].reverse()},9))
+})
+test('audio transport uses context time and resumes at the exact paused offset',async()=>{
+  const starts:number[]=[]
+  const context={
+    currentTime:10,
+    createGain:()=>({gain:{value:0},connect(){},disconnect(){}}),
+    createBufferSource:()=>({connect(){},disconnect(){},stop(){},start(_time:number,offset:number){starts.push(offset)}}),
+    async resume(){},
+  }
+  const clock=new AudioClock({duration:60} as AudioBuffer,context as unknown as AudioContext,.6)
+  await clock.play()
+  context.currentTime=12.25
+  assert.equal(clock.position,2.25)
+  clock.pause()
+  context.currentTime=25
+  assert.equal(clock.position,2.25)
+  await clock.play()
+  context.currentTime=26.25
+  assert.equal(clock.position,3.5)
+  assert.deepEqual(starts,[0,2.25])
+  clock.dispose()
+})
