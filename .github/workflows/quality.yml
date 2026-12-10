@@ -1,0 +1,58 @@
+name: Game quality
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: starwave
+          POSTGRES_PASSWORD: starwave-ci-only
+          POSTGRES_DB: starwave
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U starwave"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://starwave:starwave-ci-only@127.0.0.1:5432/starwave
+      TEST_DATABASE_URL: postgresql://starwave:starwave-ci-only@127.0.0.1:5432/starwave
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run migrate
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Browser and API tests
+        run: |
+          npm run start -- --hostname 127.0.0.1 > /tmp/starwave-ci.log 2>&1 &
+          for attempt in {1..25}; do
+            if curl -sf http://127.0.0.1:3000/api/health; then break; fi
+            sleep 1
+          done
+          npm run e2e
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: diagnostics
+          path: |
+            test-results/
+            /tmp/starwave-ci.log
