@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { difficulties, tracks, type Track } from '../lib/catalog'
 import { beatTime, chartFor, kinds, parseChart, type Chart, type Kind } from '../lib/chart'
 import { loadAudio } from '../lib/audio'
@@ -41,6 +41,7 @@ export default function Editor({
     setCurrent(value)
   }
   const [start, setStart] = useState(0)
+  const [grid, setGrid] = useState(0.5)
   const [contentForm, setContentForm] = useState(false)
   const [kind, setKind] = useState<Kind>('tap')
   const [length, setLength] = useState(1)
@@ -53,7 +54,11 @@ export default function Editor({
   const display = useRef<HTMLCanvasElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const columns = 32
-  const interval = 16
+  const interval = columns * grid
+  const notesByPosition = useMemo(
+    () => new Map(chart.notes.map((note) => [`${note.lane}/${note.beat}`, note])),
+    [chart.notes]
+  )
   const url = '/audio/' + track.id + '.mp3'
   useEffect(() => {
     setCurrent(
@@ -66,7 +71,8 @@ export default function Editor({
     setWave(null)
   }, [url])
   useEffect(() => {
-    const canvas = display.current!
+    const canvas = display.current
+    if (!canvas) return
     const ctx = canvas.getContext('2d')!
     const { width, height } = canvas
     ctx.fillStyle = '#100e23'
@@ -86,10 +92,10 @@ export default function Editor({
       ctx.lineTo(x, height / 2 + peak * height * 0.48)
     }
     ctx.stroke()
-  }, [chart.tempo, start, wave])
+  }, [chart.tempo, start, wave, interval, contentForm])
   function change(column: number, lane: number) {
-    const beat = start + column / 2
-    const existing = chart.notes.find((note) => note.beat === beat && note.lane === lane)
+    const beat = start + column * grid
+    const existing = notesByPosition.get(`${lane}/${beat}`)
     try {
       setChart(
         parseChart({
@@ -126,6 +132,20 @@ export default function Editor({
   return (
     <section className="panel inner editor">
       <div className="editor-tools">
+        <select
+          aria-label="网格精度"
+          value={grid}
+          onChange={(event) => {
+            const step = Number(event.target.value)
+            const page = columns * step
+            setGrid(step)
+            setStart(Math.floor(start / page) * page)
+          }}
+        >
+          <option value={0.5}>½ 拍</option>
+          <option value={0.25}>¼ 拍</option>
+          <option value={0.125}>⅛ 拍</option>
+        </select>
         <select
           aria-label="编辑曲目"
           value={track.id}
@@ -347,16 +367,15 @@ export default function Editor({
             {[0, 1, 2, 3].map((lane) => (
               <div className="editor-row" key={lane}>
                 {Array.from({ length: columns }, (_, column) => {
-                  const note = chart.notes.find(
-                    (item) => item.lane === lane && item.beat === start + column / 2
-                  )
+                  const beat = start + column * grid
+                  const note = notesByPosition.get(`${lane}/${beat}`)
                   return (
                     <button
                       key={column}
-                      aria-label={`轨道 ${lane + 1} 第 ${start + column / 2 + 1} 拍`}
+                      aria-label={`轨道 ${lane + 1} 第 ${beat + 1} 拍`}
                       aria-pressed={!!note}
                       data-kind={note?.kind}
-                      disabled={start + column / 2 >= chart.beats}
+                      disabled={beat >= chart.beats}
                       onClick={() => change(column, lane)}
                     >
                       {note ? { tap: '●', hold: '━', slide: '↝', flick: '↑' }[note.kind] : ''}

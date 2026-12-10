@@ -85,7 +85,11 @@ async function load(etag?: string) {
     stage = 'restore'
     await sql.transaction(async (transaction) => {
       for (const table of tables) {
-        const rows = snapshot[table]
+        const original = snapshot[table]
+        const rows =
+          table === 'scores'
+            ? original?.map((row) => ({ chart_version: '', ...(row as Record<string, unknown>) }))
+            : original
         if (rows?.length)
           await transaction.query(
             `INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table},$1)`,

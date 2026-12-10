@@ -29,20 +29,15 @@ export function chartFor(track: Track, difficulty: number): Chart {
     const section = Math.floor(bar / 8)
     const lead = (bar + section + track.root) % 4
     const intense = [2, 4, 6].includes(section)
-    const pattern =
-      track.genre === 'Piano'
-        ? [0, 1.5, 3]
-        : track.genre === 'Drum & Bass'
-          ? [0, 1, 2.5, 3]
-          : [0, 1, 2, 3]
+    const piano = track.genre === 'Piano'
+    const breakbeat = track.genre === 'Drum & Bass'
+    const pattern = piano ? [0, 1.5, 3] : breakbeat ? [0, 1, 2.5, 3] : [0, 1, 2, 3]
+    const downbeats = piano ? [0, 3] : breakbeat ? [0, 2.5] : [0, 2]
+    const peak = piano ? [0, 0.375, 1.5, 1.875, 3, 3.375] : [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
     const offsets =
-      difficulty === 0
-        ? intense
-          ? [0, 2, 3]
-          : [0, 2]
-        : difficulty === 2 && intense
-          ? [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
-          : pattern
+      [intense ? (piano ? pattern : [...downbeats, 3]) : downbeats, pattern, intense ? peak : pattern][
+        difficulty
+      ] ?? pattern
     offsets.forEach((offset, step) => {
       const lane = (lead + [0, 2, 1, 3][step % 4]) % 4
       const beat = bar * 4 + offset
@@ -172,7 +167,7 @@ export function parseChart(value: unknown): Chart {
         ...(kind === 'hold' || kind === 'slide' ? { length } : {}),
         ...(kind === 'slide' ? { to } : {}),
       }))
-      .sort((a, b) => a.beat - b.beat),
+      .sort((a, b) => a.beat - b.beat || a.lane - b.lane),
   }
 }
 

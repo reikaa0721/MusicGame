@@ -89,7 +89,13 @@ test('PostgreSQL integration: account, session, anti-cheat, idempotent score and
     ).toBe(200)
     const bundle = await request.get('/api/charts?track=violet&bundle=1')
     expect((await bundle.json()).charts[0].notes).toHaveLength(3)
+    expect((await (await request.get('/api/board?track=violet&difficulty=0')).json()).entries).toEqual(
+      []
+    )
     expect((await request.delete('/api/charts', { data: selected })).status()).toBe(200)
+    expect(
+      (await (await request.get('/api/board?track=violet&difficulty=0')).json()).entries
+    ).toHaveLength(1)
     const metadata = await request.patch('/api/catalog', {
       data: {
         track: 'glass',

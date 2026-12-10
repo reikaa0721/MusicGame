@@ -268,3 +268,79 @@ test('landscape notch and bottom gesture safe areas leave touch controls usable'
     await context.close()
   }
 })
+
+test('touch hold, changing slide lane and directional flick use separate input states', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    ...devices['Pixel 7'],
+    viewport: { width: 915, height: 412 },
+  })
+  const page = await context.newPage()
+  try {
+    await page.addInitScript(() => {
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (
+        ...args: Parameters<AudioBufferSourceNode['start']>
+      ) {
+        Object.assign(window, { gestureClock: { context: this.context, start: args[0] ?? 0 } })
+        start.apply(this, args)
+      }
+    })
+    await open(page)
+    await page.getByRole('button', { name: '谱面工坊' }).click()
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'gestures.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          beats: 14,
+          tempo: [{ beat: 0, bpm: 120 }],
+          notes: [
+            { beat: 2, lane: 0, kind: 'hold', length: 2 },
+            { beat: 6, lane: 1, kind: 'slide', length: 2, to: 2 },
+            { beat: 10, lane: 3, kind: 'flick' },
+          ],
+        })
+      ),
+    })
+    await page.getByRole('button', { name: '测试谱面' }).click()
+    await page.getByRole('button', { name: '启动演奏' }).click()
+    await expect(page.getByRole('button', { name: 'Ⅱ 暂停' })).toBeVisible()
+    const cdp = await context.newCDPSession(page)
+    const at = (time: number) =>
+      page.waitForFunction((time) => {
+        const sound = (
+          window as Window & { gestureClock?: { context: BaseAudioContext; start: number } }
+        ).gestureClock
+        return Boolean(sound && sound.context.currentTime - sound.start >= time)
+      }, time)
+    const contact = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 4 }],
+      })
+    await at(0.98)
+    await contact('touchStart', 240, 339)
+    await at(2.03)
+    await contact('touchEnd')
+    await at(2.98)
+    await contact('touchStart', 380, 339)
+    await at(3.6)
+    await contact('touchMove', 532, 339)
+    await at(4.03)
+    await contact('touchEnd')
+    await at(4.87)
+    await contact('touchStart', 672, 339)
+    await at(4.98)
+    await contact('touchMove', 672, 265)
+    await contact('touchEnd')
+    await expect(page.getByRole('heading', { name: '演奏完成' })).toBeVisible({ timeout: 6000 })
+    await expect(
+      page.locator('.judgments div').filter({ hasText: 'MISS' }).locator('strong')
+    ).toHaveText('0')
+    await expect(page.getByText('3 最大连击', { exact: false })).toBeVisible()
+  } finally {
+    await context.close()
+  }
+})

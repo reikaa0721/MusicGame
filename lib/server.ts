@@ -102,9 +102,11 @@ export async function profileFor(id: string, connection: Queryable = db()): Prom
     'SELECT id,name,role,xp,plays,achievements FROM players WHERE id=$1',
     [id]
   )
-  const records = await connection.query('SELECT track,difficulty,result FROM scores WHERE player=$1', [
-    id,
-  ])
+  const records = await connection.query(
+    `SELECT DISTINCT ON(track,difficulty) track,difficulty,result FROM scores
+    WHERE player=$1 ORDER BY track,difficulty,score DESC,achieved_at`,
+    [id]
+  )
   if (!result.rows[0]) throw new ApiError(401, '账号已失效')
   return {
     ...result.rows[0],
@@ -115,6 +117,7 @@ export async function profileFor(id: string, connection: Queryable = db()): Prom
 }
 export async function establish(id: string, https: boolean) {
   const token = randomBytes(32).toString('hex')
+  if (Math.random() < 0.04) await db().query('DELETE FROM sessions WHERE expires_at<now()')
   await db().query(
     "INSERT INTO sessions(token,player,expires_at) VALUES($1,$2,now()+interval '30 days')",
     [digest(token), id]

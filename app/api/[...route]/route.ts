@@ -81,6 +81,12 @@ async function currentChart({ track, difficulty }: Selection): Promise<Chart> {
   ])
   return result.rows[0]?.content ?? base
 }
+function chartVersion(chart: Chart) {
+  return createHash('sha256')
+    .update(JSON.stringify(parseChart(chart)))
+    .digest('hex')
+}
+
 async function curatedTracks(): Promise<Track[]> {
   if (!databaseMode()) return tracks
   const entries = (await db().query('SELECT track,name,title,genre,visible FROM track_catalog')).rows
@@ -130,10 +136,11 @@ async function dispatch(request: NextRequest, context: Context) {
     if (route === 'board') {
       const { track, difficulty } = selection.parse(params)
       await throttle(request, 'board', 90)
+      const version = chartVersion(await currentChart({ track, difficulty }))
       const result = await db().query(
         `SELECT p.name,s.score,s.result->>'rank' AS rank FROM scores s JOIN players p ON p.id=s.player
-         WHERE s.track=$1 AND s.difficulty=$2 AND s.score>0 ORDER BY s.score DESC,s.achieved_at ASC LIMIT 50`,
-        [track, difficulty]
+         WHERE s.track=$1 AND s.difficulty=$2 AND s.chart_version=$3 AND s.score>0 ORDER BY s.score DESC,s.achieved_at ASC LIMIT 50`,
+        [track, difficulty, version]
       )
       return json({ entries: result.rows })
     }
@@ -225,8 +232,11 @@ async function dispatch(request: NextRequest, context: Context) {
         return json({ result: receipt.result, profile: await profileFor(player, client) })
       }
       let result
+      let version: string
       try {
-        result = replayChart(parseChart(run.chart), payload, run.elapsed)
+        const chart = parseChart(run.chart)
+        result = replayChart(chart, payload, run.elapsed)
+        version = chartVersion(chart)
       } catch (error) {
         throw new ApiError(422, (error as Error).message)
       }
@@ -236,9 +246,9 @@ async function dispatch(request: NextRequest, context: Context) {
         JSON.stringify(result),
       ])
       await client.query(
-        `INSERT INTO scores(player,track,difficulty,result,score) VALUES($1,$2,$3,$4,$5)
-        ON CONFLICT(player,track,difficulty) DO UPDATE SET result=excluded.result,score=excluded.score,achieved_at=now() WHERE excluded.score>scores.score`,
-        [player, run.track, run.difficulty, JSON.stringify(result), result.score]
+        `INSERT INTO scores(player,track,difficulty,result,score,chart_version) VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(player,track,difficulty,chart_version) DO UPDATE SET result=excluded.result,score=excluded.score,achieved_at=now() WHERE excluded.score>scores.score`,
+        [player, run.track, run.difficulty, JSON.stringify(result), result.score, version]
       )
       const playerRow = (
         await client.query('SELECT plays,achievements FROM players WHERE id=$1 FOR UPDATE', [player])
