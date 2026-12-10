@@ -40,7 +40,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - name: Browser and API tests
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/starwave-ci.log 2>&1 &
@@ -48,7 +48,7 @@ jobs:
             if curl -sf http://127.0.0.1:3000/api/health; then break; fi
             sleep 1
           done
-          npm run e2e
+          RUN_WEBKIT=1 npm run e2e
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: failure()
         with:

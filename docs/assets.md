@@ -1,7 +1,8 @@
 # 素材与设计参考
 
 - `public/art/scene-*.webp` 由 OpenAI 图像生成制作。四位角色的服装、背景与世界观为本项目设计。
+- `public/art/operator-*.webp` 是以上角色原设的透明全身立绘。独立场景由 `public/art/sector-*.webp` 提供，主界面与舞台共享四套场景。
 - 十张专辑封面由 OpenAI 图像生成制作。图像生成使用条款见 [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/)。
 - `public/audio/*.mp3` 由项目内的 NumPy 合成器创作及渲染，没有使用采样包或第三方录音。用 FFmpeg 编码为 32 kHz 双声道 MP3。
 - 应用标志与图标由项目绘制。界面使用系统字体回退。
-- 设计参考为官方站点。参考 Arcaea 的谱面分层与曲目分级、CHUNITHM 的接触轨道视觉反馈，以及 maimai 的独立结算和演出节奏。[Arcaea](https://arcaea.lowiro.com/en) · [CHUNITHM](https://chunithm.sega.jp/) · [maimai](https://maimai.sega.jp/)
+- 设计参考为官方站点。参考 Arcaea 的谱面分层与曲目分级、CHUNITHM 的接触轨道视觉反馈，以及 maimai 的独立结算和演出节奏。[Arcaea](https://arcaea.lowiro.com/en) · [CHUNITHM](https://chunithm.sega.jp/) · [maimai](https://maimai.sega.jp/) · [Project SEKAI](https://pjsekai.sega.jp/) · [Muse Dash](https://musedash.peropero.net/)

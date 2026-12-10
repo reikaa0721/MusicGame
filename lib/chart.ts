@@ -1,10 +1,15 @@
 import type { Track } from './catalog'
 
 export const kinds = ['tap', 'hold', 'slide', 'flick'] as const
-export type Kind = typeof kinds[number]
+export type Kind = (typeof kinds)[number]
 export type Note = { beat: number; lane: number; kind: Kind; length?: number; to?: number }
 export type Tempo = { beat: number; bpm: number }
-export type Chart = { tempo: Tempo[]; beats: number; notes: Note[]; scroll?: {beat:number; multiplier:number}[] }
+export type Chart = {
+  tempo: Tempo[]
+  beats: number
+  notes: Note[]
+  scroll?: { beat: number; multiplier: number }[]
+}
 export type TimedNote = Note & { time: number; end: number }
 
 export function beatTime(tempo: Tempo[], beat: number): number {
@@ -13,7 +18,7 @@ export function beatTime(tempo: Tempo[], beat: number): number {
     const entry = tempo[index]
     const end = Math.min(beat, tempo[index + 1]?.beat ?? beat)
     if (end <= entry.beat) break
-    time += (end - entry.beat) * 60 / entry.bpm
+    time += ((end - entry.beat) * 60) / entry.bpm
   }
   return time
 }
@@ -24,79 +29,176 @@ export function chartFor(track: Track, difficulty: number): Chart {
     const section = Math.floor(bar / 8)
     const lead = (bar + section + track.root) % 4
     const intense = [2, 4, 6].includes(section)
-    const pattern = track.genre === 'Piano' ? [0, 1.5, 3] : track.genre === 'Drum & Bass' ? [0, 1, 2.5, 3] : [0, 1, 2, 3]
-    const offsets = difficulty === 0 ? (intense ? [0, 2, 3] : [0, 2]) : difficulty === 2 && intense ? [0, .5, 1, 1.5, 2, 2.5, 3, 3.5] : pattern
+    const pattern =
+      track.genre === 'Piano'
+        ? [0, 1.5, 3]
+        : track.genre === 'Drum & Bass'
+          ? [0, 1, 2.5, 3]
+          : [0, 1, 2, 3]
+    const offsets =
+      difficulty === 0
+        ? intense
+          ? [0, 2, 3]
+          : [0, 2]
+        : difficulty === 2 && intense
+          ? [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
+          : pattern
     offsets.forEach((offset, step) => {
       const lane = (lead + [0, 2, 1, 3][step % 4]) % 4
       const beat = bar * 4 + offset
       if (offset === 0 && bar % 8 === 7) {
-        notes.push({beat, lane, kind: difficulty === 0 ? 'hold' : 'slide', length: 1, to: (lane + 1) % 4})
+        notes.push({
+          beat,
+          lane,
+          kind: difficulty === 0 ? 'hold' : 'slide',
+          length: 1,
+          to: (lane + 1) % 4,
+        })
         return
       }
-      notes.push({beat, lane, kind: difficulty > 0 && offset === 3 && bar % 4 === 2 ? 'flick' : 'tap'})
+      notes.push({ beat, lane, kind: difficulty > 0 && offset === 3 && bar % 4 === 2 ? 'flick' : 'tap' })
       if (difficulty === 2 && intense && offset === 0 && bar % 2 === 0) {
-        notes.push({beat, lane:(lane + 2) % 4, kind:'tap'})
-        if(bar%8===0&&section>=4) {
-          notes.push({beat,lane:(lane+1)%4,kind:'tap'},{beat,lane:(lane+3)%4,kind:'tap'})
+        notes.push({ beat, lane: (lane + 2) % 4, kind: 'tap' })
+        if (bar % 8 === 0 && section >= 4) {
+          notes.push(
+            { beat, lane: (lane + 1) % 4, kind: 'tap' },
+            { beat, lane: (lane + 3) % 4, kind: 'tap' }
+          )
         }
       }
     })
   }
-  const scroll=difficulty===2?[{beat:0,multiplier:1},{beat:64,multiplier:1.15},{beat:96,multiplier:.85},{beat:128,multiplier:1.2},{beat:160,multiplier:1},{beat:192,multiplier:1.25},{beat:224,multiplier:.9}]:undefined
-  return {tempo:[{beat:0, bpm:track.bpm}], beats:track.beats, notes, scroll}
+  const scroll =
+    difficulty === 2
+      ? [
+          { beat: 0, multiplier: 1 },
+          { beat: 64, multiplier: 1.15 },
+          { beat: 96, multiplier: 0.85 },
+          { beat: 128, multiplier: 1.2 },
+          { beat: 160, multiplier: 1 },
+          { beat: 192, multiplier: 1.25 },
+          { beat: 224, multiplier: 0.9 },
+        ]
+      : undefined
+  return { tempo: [{ beat: 0, bpm: track.bpm }], beats: track.beats, notes, scroll }
 }
 
 export function timeChart(chart: Chart): TimedNote[] {
-  return chart.notes.map(note => ({...note, time:beatTime(chart.tempo,note.beat), end:beatTime(chart.tempo,note.beat + (note.length ?? 0))}))
+  return chart.notes.map((note) => ({
+    ...note,
+    time: beatTime(chart.tempo, note.beat),
+    end: beatTime(chart.tempo, note.beat + (note.length ?? 0)),
+  }))
 }
 
 export function parseChart(value: unknown): Chart {
   const chart = value as Chart
-  if (!chart || !Number.isFinite(chart.beats) || chart.beats < 4 || chart.beats > 2048 || !Array.isArray(chart.tempo) || !chart.tempo.length || chart.tempo.length > 128 || !Array.isArray(chart.notes) || chart.notes.length > 5000) throw new Error('谱面结构无效')
+  if (
+    !chart ||
+    !Number.isFinite(chart.beats) ||
+    chart.beats < 4 ||
+    chart.beats > 2048 ||
+    !Array.isArray(chart.tempo) ||
+    !chart.tempo.length ||
+    chart.tempo.length > 128 ||
+    !Array.isArray(chart.notes) ||
+    chart.notes.length > 5000
+  )
+    throw new Error('谱面结构无效')
   const lane = (x: number) => Number.isInteger(x) && x >= 0 && x < 4
   const positions = new Set<string>()
   chart.tempo.forEach((point, index) => {
-    if (!point || !Number.isFinite(point.beat) || point.beat < 0 || point.beat >= chart.beats || (index === 0 ? point.beat !== 0 : point.beat <= chart.tempo[index-1].beat) || !Number.isFinite(point.bpm) || point.bpm < 40 || point.bpm > 350) throw new Error('BPM 时间轴无效')
+    if (
+      !point ||
+      !Number.isFinite(point.beat) ||
+      point.beat < 0 ||
+      point.beat >= chart.beats ||
+      (index === 0 ? point.beat !== 0 : point.beat <= chart.tempo[index - 1].beat) ||
+      !Number.isFinite(point.bpm) ||
+      point.bpm < 40 ||
+      point.bpm > 350
+    )
+      throw new Error('BPM 时间轴无效')
   })
-  if(chart.scroll!==undefined) {
-    if(!Array.isArray(chart.scroll)||!chart.scroll.length||chart.scroll.length>128)throw new Error('变速时间轴无效')
-    chart.scroll.forEach((point,index)=>{
-      if(!point||!Number.isFinite(point.beat)||point.beat<0||point.beat>=chart.beats||(index===0?point.beat!==0:point.beat<=chart.scroll![index-1].beat)||!Number.isFinite(point.multiplier)||point.multiplier<.5||point.multiplier>2)throw new Error('变速时间轴无效')
+  if (chart.scroll !== undefined) {
+    if (!Array.isArray(chart.scroll) || !chart.scroll.length || chart.scroll.length > 128)
+      throw new Error('变速时间轴无效')
+    chart.scroll.forEach((point, index) => {
+      if (
+        !point ||
+        !Number.isFinite(point.beat) ||
+        point.beat < 0 ||
+        point.beat >= chart.beats ||
+        (index === 0 ? point.beat !== 0 : point.beat <= chart.scroll![index - 1].beat) ||
+        !Number.isFinite(point.multiplier) ||
+        point.multiplier < 0.5 ||
+        point.multiplier > 2
+      )
+        throw new Error('变速时间轴无效')
     })
   }
-  chart.notes.forEach(note => {
-    if (!note || !Number.isFinite(note.beat) || note.beat < 0 || note.beat >= chart.beats || !lane(note.lane) || !kinds.includes(note.kind)) throw new Error('音符无效')
-    if ((note.kind === 'hold' || note.kind === 'slide') && (!Number.isFinite(note.length) || note.length! < .25 || note.beat + note.length! > chart.beats)) throw new Error('长音长度无效')
-    if (note.kind === 'slide' && (!lane(note.to!) || note.to === note.lane)) throw new Error('滑键目标轨道无效')
+  chart.notes.forEach((note) => {
+    if (
+      !note ||
+      !Number.isFinite(note.beat) ||
+      note.beat < 0 ||
+      note.beat >= chart.beats ||
+      !lane(note.lane) ||
+      !kinds.includes(note.kind)
+    )
+      throw new Error('音符无效')
+    if (
+      (note.kind === 'hold' || note.kind === 'slide') &&
+      (!Number.isFinite(note.length) || note.length! < 0.25 || note.beat + note.length! > chart.beats)
+    )
+      throw new Error('长音长度无效')
+    if (note.kind === 'slide' && (!lane(note.to!) || note.to === note.lane))
+      throw new Error('滑键目标轨道无效')
     const key = `${note.beat}/${note.lane}`
     if (positions.has(key)) throw new Error('同一拍的同一轨道存在重复音符')
     positions.add(key)
   })
-  return {...chart, notes:[...chart.notes].sort((a,b)=>a.beat-b.beat)}
+  return {
+    beats: chart.beats,
+    tempo: chart.tempo.map(({ beat, bpm }) => ({ beat, bpm })),
+    ...(chart.scroll
+      ? { scroll: chart.scroll.map(({ beat, multiplier }) => ({ beat, multiplier })) }
+      : {}),
+    notes: chart.notes
+      .map(({ beat, lane, kind, length, to }) => ({
+        beat,
+        lane,
+        kind,
+        ...(kind === 'hold' || kind === 'slide' ? { length } : {}),
+        ...(kind === 'slide' ? { to } : {}),
+      }))
+      .sort((a, b) => a.beat - b.beat),
+  }
 }
 
-export function timeBeat(tempo:Tempo[],time:number):number {
-  let elapsed=0
-  for (let index=0;index<tempo.length;index++) {
-    const {beat,bpm}=tempo[index]
-    const span=tempo[index+1] ? (tempo[index+1].beat-beat)*60/bpm : Infinity
-    if(time<=elapsed+span) return beat+(time-elapsed)*bpm/60
-    elapsed+=span
+export function timeBeat(tempo: Tempo[], time: number): number {
+  let elapsed = 0
+  for (let index = 0; index < tempo.length; index++) {
+    const { beat, bpm } = tempo[index]
+    const span = tempo[index + 1] ? ((tempo[index + 1].beat - beat) * 60) / bpm : Infinity
+    if (time <= elapsed + span) return beat + ((time - elapsed) * bpm) / 60
+    elapsed += span
   }
   return 0
 }
 
-export function scrollClock(chart:Chart) {
-  let distance=0
-  const events=(chart.scroll??[{beat:0,multiplier:1}]).map((point,index,array)=>{
-    const time=beatTime(chart.tempo,point.beat)
-    if(index>0) distance+=(time-beatTime(chart.tempo,array[index-1].beat))*array[index-1].multiplier
-    return {time,distance,multiplier:point.multiplier}
+export function scrollClock(chart: Chart) {
+  let distance = 0
+  const events = (chart.scroll ?? [{ beat: 0, multiplier: 1 }]).map((point, index, array) => {
+    const time = beatTime(chart.tempo, point.beat)
+    if (index > 0)
+      distance += (time - beatTime(chart.tempo, array[index - 1].beat)) * array[index - 1].multiplier
+    return { time, distance, multiplier: point.multiplier }
   })
-  return (time:number)=>{
-    let index=events.length-1
-    while(index>0&&events[index].time>time)index--
-    const point=events[index]
-    return point.distance+(time-point.time)*point.multiplier
+  return (time: number) => {
+    let index = events.length - 1
+    while (index > 0 && events[index].time > time) index--
+    const point = events[index]
+    return point.distance + (time - point.time) * point.multiplier
   }
 }

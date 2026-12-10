@@ -1,28 +1,35 @@
 'use client'
 
-import {useEffect,useRef,useState} from 'react'
-import {AudioClock,loadAudio} from '../lib/audio'
-import {beatTime,scrollClock,timeBeat,timeChart,type Chart} from '../lib/chart'
-import {calibratedTime,Judge,type Action,type Result} from '../lib/judge'
-import type {Settings} from '../lib/settings'
-import {palettes,type Track} from '../lib/catalog'
+import { useEffect, useRef, useState } from 'react'
+import { AudioClock, loadAudio } from '../lib/audio'
+import { beatTime, scrollClock, timeBeat, timeChart, type Chart } from '../lib/chart'
+import { calibratedTime, Judge, type Action, type Result } from '../lib/judge'
+import type { Settings } from '../lib/settings'
+import { palettes, type Track } from '../lib/catalog'
 
-type Props = {track:Track; chart:Chart; settings:Settings; finish:(result:Result,replay:Action[])=>void; quit:()=>void; restart:()=>void}
+type Props = {
+  track: Track
+  chart: Chart
+  settings: Settings
+  finish: (result: Result, replay: Action[]) => void
+  quit: () => void
+  restart: () => void
+}
 
-export default function Game({track,chart,settings,finish,quit,restart}:Props) {
+export default function Game({ track, chart, settings, finish, quit, restart }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const hud = useRef<HTMLDivElement>(null)
   const progress = useRef<HTMLDivElement>(null)
   const clock = useRef<AudioClock | null>(null)
-  const [status,setStatus] = useState<'ready'|'loading'|'playing'|'paused'|'error'>('ready')
+  const [status, setStatus] = useState<'ready' | 'loading' | 'playing' | 'paused' | 'error'>('ready')
   const statusRef = useRef(status)
   const judge = useRef(new Judge(timeChart(chart)))
   const inputs = useRef<Action[]>([])
-  const resetHolds = useRef<()=>void>(()=>{})
+  const resetHolds = useRef<() => void>(() => {})
   const finishRef = useRef(finish)
   finishRef.current = finish
 
-  function transition(next:typeof status) {
+  function transition(next: typeof status) {
     statusRef.current = next
     setStatus(next)
   }
@@ -30,13 +37,20 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
     transition('loading')
     try {
       if (!clock.current) {
-        const {context,buffer} = await loadAudio('/audio/'+track.id+'.mp3')
+        const { context, buffer } = await loadAudio('/audio/' + track.id + '.mp3')
         if (!canvas.current) return
-        clock.current = new AudioClock(buffer,context,settings.volume)
+        clock.current = new AudioClock(buffer, context, settings.volume)
       }
       await clock.current.play()
+      if (document.hidden || matchMedia('(orientation: portrait) and (max-width: 1100px)').matches) {
+        clock.current.pause()
+        transition('paused')
+        return
+      }
       transition('playing')
-    } catch { transition('error') }
+    } catch {
+      transition('error')
+    }
   }
   function pause() {
     if (statusRef.current !== 'playing') return
@@ -44,19 +58,31 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
     clock.current?.pause()
     transition('paused')
   }
-  useEffect(()=>{
+  useEffect(() => {
     const surface = canvas.current!
-    const ctx = surface.getContext('2d',{alpha:true})!
-    const controls = new Map<number,{lane:number; lastLane:number; x:number; y:number; lastX:number; lastY:number; lastTime:number; flicked:boolean}>()
-    const keys = ['KeyD','KeyF','KeyJ','KeyK']
-    const distance=scrollClock(chart)
-    const accent=palettes[track.theme]
-    const touch=matchMedia('(pointer: coarse)').matches
-    const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches
-    const lanePulse=[-10,-10,-10,-10]
+    const ctx = surface.getContext('2d', { alpha: true })!
+    const controls = new Map<
+      number,
+      {
+        lane: number
+        lastLane: number
+        x: number
+        y: number
+        lastX: number
+        lastY: number
+        lastTime: number
+        flicked: boolean
+      }
+    >()
+    const keys = ['KeyD', 'KeyF', 'KeyJ', 'KeyK']
+    const distance = scrollClock(chart)
+    const accent = palettes[track.theme]
+    const touch = matchMedia('(pointer: coarse)').matches
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const lanePulse = [-10, -10, -10, -10]
     const keysDown = new Set<string>()
     const judgeState = judge.current
-    const duration = beatTime(chart.tempo,chart.beats)
+    const duration = beatTime(chart.tempo, chart.beats)
     let raf = 0
     let width = 0
     let height = 0
@@ -67,286 +93,382 @@ export default function Game({track,chart,settings,finish,quit,restart}:Props) {
     let slowFrames = 0
     let budget = settings.quality
     let completed = false
-    let size=surface.getBoundingClientRect()
-    const changes=new ResizeObserver(entries=>{size=entries[0].contentRect})
+    let size = surface.getBoundingClientRect()
+    const changes = new ResizeObserver((entries) => {
+      size = entries[0].contentRect
+      if (size.width < size.height && size.width <= 1100) pause()
+    })
     changes.observe(surface)
-    let runway:CanvasGradient
-    let edge:CanvasGradient
+    let runway: CanvasGradient
+    let edge: CanvasGradient
     const geometry = () => {
-      const bottom = Math.min(width * .81,height*1.42)
-      return {bottom, horizon:height*.02, line:height*.81, center:width*.5}
+      const bottom = Math.min(width * 0.81, height * 1.42)
+      return { bottom, horizon: height * 0.02, line: height * 0.81, center: width * 0.5 }
     }
-    function send(input:Action['input'],lane:number,id:number,target?:number) {
+    function send(
+      input: Action['input'],
+      lane: number,
+      id: number,
+      target?: number,
+      eventTime?: number
+    ) {
       if (statusRef.current !== 'playing' || !clock.current) return
-      const t = Math.max(inputs.current.at(-1)?.t ?? 0,clock.current.position)
-      const action = {input,lane,t,id,...(target === undefined ? {} : {target})}
-      if (input==='down'||input==='flick')lanePulse[lane]=clock.current.position
+      const lag =
+        eventTime === undefined ? 0 : Math.max(0, Math.min(35, performance.now() - eventTime)) / 1000
+      const t = Math.max(inputs.current.at(-1)?.t ?? 0, clock.current.position - lag)
+      const action = { input, lane, t, id, ...(target === undefined ? {} : { target }) }
+      if (input === 'down' || input === 'flick') lanePulse[lane] = clock.current.position
       inputs.current.push(action)
-      judgeState.input({...action,t:calibratedTime(t,settings.offset)})
+      judgeState.input({ ...action, t: calibratedTime(t, settings.offset) })
     }
-    function laneAt(x:number) {
-      const {bottom,center} = geometry()
-      return Math.max(0,Math.min(3,Math.floor((x-center+bottom/2)*4/bottom)))
+    function laneAt(x: number) {
+      const { bottom, center } = geometry()
+      return Math.max(0, Math.min(3, Math.floor(((x - center + bottom / 2) * 4) / bottom)))
     }
-    function plane(lane:number,p:number) {
-      const {bottom,center,horizon,line} = geometry()
-      return [center + (lane-2)*bottom*(.19+.81*p)/4, horizon+(line-horizon)*p]
+    function plane(lane: number, p: number) {
+      const { bottom, center, horizon, line } = geometry()
+      return [center + ((lane - 2) * bottom * (0.19 + 0.81 * p)) / 4, horizon + (line - horizon) * p]
     }
-    function across(lane:number,p:number,color:string,thickness:number) {
-      const [x,y] = plane(lane,p)
-      const [end] = plane(lane+1,p)
+    function across(lane: number, p: number, color: string, thickness: number) {
+      const [x, y] = plane(lane, p)
+      const [end] = plane(lane + 1, p)
       ctx.fillStyle = color
-      ctx.fillRect(x+2,y-thickness*.5,end-x-4,thickness)
+      ctx.fillRect(x + 2, y - thickness * 0.5, end - x - 4, thickness)
     }
-    function render(now:number) {
+    function render(now: number) {
       const rect = size
-      const nextScale = Math.min(devicePixelRatio,[1,1.25,1.55,2][budget] ?? 1)
+      const nextScale = Math.min(devicePixelRatio, [1, 1.25, 1.55, 2][budget] ?? 1)
       if (width !== rect.width || height !== rect.height || scale !== nextScale) {
         width = rect.width
         height = rect.height
         scale = nextScale
-        surface.width = Math.max(1,Math.round(width*scale))
-        surface.height = Math.max(1,Math.round(height*scale))
-        ctx.setTransform(scale,0,0,scale,0,0)
-        runway=ctx.createLinearGradient(0,0,0,height)
-        runway.addColorStop(0,'#170b31c7')
-        runway.addColorStop(.7,'#0f0d29ee')
-        runway.addColorStop(1,'#1d1235ec')
-        edge=ctx.createLinearGradient(0,0,width,0)
-        edge.addColorStop(0,accent)
-        edge.addColorStop(.23,'transparent')
-        edge.addColorStop(.77,'transparent')
-        edge.addColorStop(1,accent)
+        surface.width = Math.max(1, Math.round(width * scale))
+        surface.height = Math.max(1, Math.round(height * scale))
+        ctx.setTransform(scale, 0, 0, scale, 0, 0)
+        runway = ctx.createLinearGradient(0, 0, 0, height)
+        runway.addColorStop(0, '#170b31c7')
+        runway.addColorStop(0.7, '#0f0d29ee')
+        runway.addColorStop(1, '#1d1235ec')
+        edge = ctx.createLinearGradient(0, 0, width, 0)
+        edge.addColorStop(0, accent)
+        edge.addColorStop(0.23, 'transparent')
+        edge.addColorStop(0.77, 'transparent')
+        edge.addColorStop(1, accent)
       }
       const time = clock.current?.position ?? 0
-      if (statusRef.current === 'playing' && clock.current?.state!=='running') pause()
-      if (statusRef.current === 'playing') judgeState.advance(calibratedTime(time,settings.offset))
-      const visual = time - settings.visual/1000
-      const beat = timeBeat(chart.tempo,visual)
-      const pulse=Math.pow(1-(beat%1+1)%1,4)
-      const intense=[2,4,6].includes(Math.floor(beat/32))
-      if (last && statusRef.current === 'playing' && now-last > 23) slowFrames++
+      if (statusRef.current === 'playing' && clock.current?.state !== 'running') pause()
+      if (statusRef.current === 'playing')
+        judgeState.advance(calibratedTime(time - 0.035, settings.offset))
+      const visual = time - settings.visual / 1000
+      const beat = timeBeat(chart.tempo, visual)
+      const pulse = Math.pow(1 - (((beat % 1) + 1) % 1), 4)
+      const intense = [2, 4, 6].includes(Math.floor(beat / 32))
+      if (last && statusRef.current === 'playing' && now - last > 23) slowFrames++
       last = now
-      if (now-checkedAt>=1250) {
+      if (now - checkedAt >= 1250) {
         if (slowFrames > 10 && budget > 0) budget--
         slowFrames = 0
-        checkedAt=now
+        checkedAt = now
       }
-      ctx.clearRect(0,0,width,height)
-      if (budget&&!reduceMotion&&pulse>.08) {
-        ctx.globalAlpha=pulse*(intense?.22:.09)
-        ctx.fillStyle=edge
-        ctx.fillRect(0,0,width,height)
-        ctx.globalAlpha=1
+      ctx.clearRect(0, 0, width, height)
+      if (budget && !reduceMotion && pulse > 0.08) {
+        ctx.globalAlpha = pulse * (intense ? 0.22 : 0.09)
+        ctx.fillStyle = edge
+        ctx.fillRect(0, 0, width, height)
+        ctx.globalAlpha = 1
       }
-      const points = [plane(0,0),plane(4,0),plane(4,1.34),plane(0,1.34)]
+      const points = [plane(0, 0), plane(4, 0), plane(4, 1.34), plane(0, 1.34)]
       ctx.beginPath()
-      for (const [x,y] of points) ctx.lineTo(x,y)
+      for (const [x, y] of points) ctx.lineTo(x, y)
       ctx.closePath()
       ctx.fillStyle = runway
       ctx.fill()
       for (let lane = 0; lane <= 4; lane++) {
-        const [x,y] = plane(lane,0), [end,base] = plane(lane,1.34)
+        const [x, y] = plane(lane, 0),
+          [end, base] = plane(lane, 1.34)
         ctx.beginPath()
-        ctx.moveTo(x,y)
-        ctx.lineTo(end,base)
-        ctx.strokeStyle = lane===0 || lane===4 ? accent : '#8374af85'
+        ctx.moveTo(x, y)
+        ctx.lineTo(end, base)
+        ctx.strokeStyle = lane === 0 || lane === 4 ? accent : '#8374af85'
         ctx.stroke()
       }
-      const approach = 1.8/settings.speed
-      const here=distance(visual)
-      const position=(t:number)=>Math.pow(Math.max(0,1-(distance(t)-here)/approach),1.55)
-      const lastBeat=Math.ceil(timeBeat(chart.tempo,visual+approach*2))
-      for (let step=Math.max(0,Math.ceil(beat)); step<=lastBeat; step++) {
-        const p=position(beatTime(chart.tempo,step))
-        if (p<=0) break
-        const [x,y] = plane(0,p)
-        const [end] = plane(4,p)
-        ctx.fillStyle = step%4===0 ? '#917bbd40' : '#6a608325'
-        ctx.fillRect(x,y,end-x,1)
+      const approach = 1.8 / settings.speed
+      const here = distance(visual)
+      const position = (t: number) => Math.pow(Math.max(0, 1 - (distance(t) - here) / approach), 1.55)
+      const lastBeat = Math.ceil(timeBeat(chart.tempo, visual + approach * 2))
+      for (let step = Math.max(0, Math.ceil(beat)); step <= lastBeat; step++) {
+        const p = position(beatTime(chart.tempo, step))
+        if (p <= 0) break
+        const [x, y] = plane(0, p)
+        const [end] = plane(4, p)
+        ctx.fillStyle = step % 4 === 0 ? '#917bbd40' : '#6a608325'
+        ctx.fillRect(x, y, end - x, 1)
       }
-      for (let index=Math.max(0,judgeState.cursor-24); index<judgeState.notes.length; index++) {
+      for (let index = Math.max(0, judgeState.cursor - 24); index < judgeState.notes.length; index++) {
         const note = judgeState.notes[index]
-        if (distance(note.time)-here>approach) break
-        if (judgeState.state[index] || note.end < visual-.22) continue
-        const p = Math.min(1.27,position(note.time)), end = Math.min(1.27,position(note.end))
-        const color = note.kind==='flick' ? '#ff8ebe' : note.kind==='hold' ? '#68f1eb' : note.kind==='slide' ? '#ffbb72' : accent
+        if (distance(note.time) - here > approach) break
+        if (judgeState.state[index] || note.end < visual - 0.22) continue
+        const p = Math.min(1.27, position(note.time)),
+          end = Math.min(1.27, position(note.end))
+        const color =
+          note.kind === 'flick'
+            ? '#ff8ebe'
+            : note.kind === 'hold'
+              ? '#68f1eb'
+              : note.kind === 'slide'
+                ? '#ffbb72'
+                : accent
         if (note.end > note.time) {
           const lane = note.kind === 'slide' ? note.to! : note.lane
           ctx.beginPath()
-          for (const [x,y] of [plane(note.lane+.13,p),plane(note.lane+.87,p),plane(lane+.87,end),plane(lane+.13,end)]) ctx.lineTo(x,y)
+          for (const [x, y] of [
+            plane(note.lane + 0.13, p),
+            plane(note.lane + 0.87, p),
+            plane(lane + 0.87, end),
+            plane(lane + 0.13, end),
+          ])
+            ctx.lineTo(x, y)
           ctx.closePath()
-          ctx.fillStyle = color+'66'
+          ctx.fillStyle = color + '66'
           ctx.fill()
-          across(lane,end,color,3)
+          across(lane, end, color, 3)
         }
-        if (budget>2) {ctx.shadowColor=color; ctx.shadowBlur=10}
-        across(note.lane,p,color,Math.max(2,p*12))
-        ctx.shadowBlur=0
-        across(note.lane,p,'#fff4ff',Math.max(1,p*1.7))
-        if (note.kind==='flick') {
-          const [x,y] = plane(note.lane+.5,p)
-          ctx.fillStyle='#fff0f9'
-          ctx.textAlign='center'
-          ctx.font='bold 16px system-ui'
-          ctx.fillText('↑',x,y-8)
+        if (budget > 2) {
+          ctx.shadowColor = color
+          ctx.shadowBlur = 10
+        }
+        across(note.lane, p, color, Math.max(2, p * 12))
+        ctx.shadowBlur = 0
+        across(note.lane, p, '#fff4ff', Math.max(1, p * 1.7))
+        if (note.kind === 'flick') {
+          const [x, y] = plane(note.lane + 0.5, p)
+          ctx.fillStyle = '#fff0f9'
+          ctx.textAlign = 'center'
+          ctx.font = 'bold 16px system-ui'
+          ctx.fillText('↑', x, y - 8)
         }
       }
-      for (let lane=0;lane<4;lane++) {
-        const glow=Math.max(0,1-(time-lanePulse[lane])/.24)
-        const [left,line] = plane(lane,1)
-        const [right] = plane(lane+1,1)
-        if (glow>0) {
-          const flare=ctx.createLinearGradient(0,line-63,0,line+20)
-          flare.addColorStop(0,'transparent')
-          flare.addColorStop(.78,accent)
-          flare.addColorStop(1,'transparent')
-          ctx.globalAlpha=glow*.38
-          ctx.fillStyle=flare
-          ctx.fillRect(left+3,line-63,right-left-6,83)
-          ctx.globalAlpha=1
+      for (let lane = 0; lane < 4; lane++) {
+        const glow = Math.max(0, 1 - (time - lanePulse[lane]) / 0.24)
+        const [left, line] = plane(lane, 1)
+        const [right] = plane(lane + 1, 1)
+        if (glow > 0) {
+          const flare = ctx.createLinearGradient(0, line - 63, 0, line + 20)
+          flare.addColorStop(0, 'transparent')
+          flare.addColorStop(0.78, accent)
+          flare.addColorStop(1, 'transparent')
+          ctx.globalAlpha = glow * 0.38
+          ctx.fillStyle = flare
+          ctx.fillRect(left + 3, line - 63, right - left - 6, 83)
+          ctx.globalAlpha = 1
         }
-        across(lane,1,'#efe7ff',2)
-        across(lane,1.20,'#7a699b70',1)
-        const [x,y]=plane(lane+.5,1.13)
-        ctx.font='600 15px system-ui'
-        ctx.textAlign='center'
-        ctx.fillStyle='#b7a6e2'
-        ctx.fillText(touch?'◇':'DFJK'[lane],x,y)
+        across(lane, 1, '#efe7ff', 2)
+        across(lane, 1.2, '#7a699b70', 1)
+        const [x, y] = plane(lane + 0.5, 1.13)
+        ctx.font = '600 15px system-ui'
+        ctx.textAlign = 'center'
+        ctx.fillStyle = '#b7a6e2'
+        ctx.fillText(touch ? '◇' : 'DFJK'[lane], x, y)
       }
-      if (judgeState.combo>=5) {
-        ctx.textAlign='center'
-        ctx.fillStyle='#e9dbff75'
-        ctx.font='800 italic '+Math.round(height*.10)+'px system-ui'
-        ctx.fillText(String(judgeState.combo),width/2,height*.32)
-        ctx.font='700 10px system-ui'
-        ctx.fillText('C O M B O',width/2,height*.36)
+      if (judgeState.combo >= 5) {
+        ctx.textAlign = 'center'
+        ctx.fillStyle = '#e9dbff75'
+        ctx.font = '800 italic ' + Math.round(height * 0.1) + 'px system-ui'
+        ctx.fillText(String(judgeState.combo), width / 2, height * 0.32)
+        ctx.font = '700 10px system-ui'
+        ctx.fillText('C O M B O', width / 2, height * 0.36)
       }
       const feedback = judgeState.feedback
-      if (feedback && time-feedback.t < .42) {
-        const age = Math.max(0,time-feedback.t)
-        const [x,y] = plane(feedback.lane+.5,1)
-        ctx.globalAlpha=1-age/.42
-        ctx.fillStyle=feedback.grade === 'MISS'?'#ff85a5':'#e5d0ff'
-        ctx.textAlign='center'
-        ctx.font='800 italic 18px system-ui'
-        ctx.fillText(feedback.grade,x,y-22-age*43)
+      if (feedback && time - feedback.t < 0.42) {
+        const age = Math.max(0, time - feedback.t)
+        const [x, y] = plane(feedback.lane + 0.5, 1)
+        ctx.globalAlpha = 1 - age / 0.42
+        ctx.fillStyle = feedback.grade === 'MISS' ? '#ff85a5' : '#e5d0ff'
+        ctx.textAlign = 'center'
+        ctx.font = '800 italic 18px system-ui'
+        ctx.fillText(feedback.grade, x, y - 22 - age * 43)
         if (feedback.grade !== 'MISS') {
-          for (let i=0;i<3+budget*4;i++) {
-            const theta = i*2.399
-            ctx.fillRect(x+Math.cos(theta)*age*170,y+Math.sin(theta)*age*118,2+budget,2+budget)
+          for (let i = 0; i < 3 + budget * 4; i++) {
+            const theta = i * 2.399
+            ctx.fillRect(
+              x + Math.cos(theta) * age * 170,
+              y + Math.sin(theta) * age * 118,
+              2 + budget,
+              2 + budget
+            )
           }
         }
-        ctx.globalAlpha=1
+        ctx.globalAlpha = 1
       }
-      if (hud.current && now-shown > 90) {
-        shown=now
-        const result=judgeState.result()
-        hud.current.textContent=String(result.score).padStart(7,'0')+' · '+judgeState.combo+' COMBO'
-        progress.current?.style.setProperty('--progress',String(Math.min(1,time/duration)))
+      if (hud.current && now - shown > 90) {
+        shown = now
+        const result = judgeState.result()
+        hud.current.textContent =
+          String(result.score).padStart(7, '0') + ' · ' + judgeState.combo + ' COMBO'
+        progress.current?.style.setProperty('--progress', String(Math.min(1, time / duration)))
       }
-      if (time>=duration && !completed) {
-        completed=true
+      if (time >= duration && !completed) {
+        completed = true
+        statusRef.current = 'paused'
         clock.current?.pause()
-        judgeState.advance(duration+1)
-        finishRef.current(judgeState.result(),inputs.current)
+        judgeState.advance(duration + 1)
+        finishRef.current(judgeState.result(), inputs.current)
         return
       }
-      raf=requestAnimationFrame(render)
+      raf = requestAnimationFrame(render)
     }
-    function pointerDown(e:PointerEvent) {
+    function pointerDown(e: PointerEvent) {
       if (statusRef.current !== 'playing') return
-      const rect=surface.getBoundingClientRect()
-      const position=e.clientX-rect.left
-      const {center,bottom}=geometry()
-      if (Math.abs(position-center)>bottom*.56) return
-      const lane=laneAt(position)
-      controls.set(e.pointerId,{lane,lastLane:lane,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,lastTime:e.timeStamp,flicked:false})
+      const rect = surface.getBoundingClientRect()
+      const position = e.clientX - rect.left
+      const { center, bottom } = geometry()
+      if (Math.abs(position - center) > bottom * 0.56) return
+      const lane = laneAt(position)
+      controls.set(e.pointerId, {
+        lane,
+        lastLane: lane,
+        x: e.clientX,
+        y: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        lastTime: e.timeStamp,
+        flicked: false,
+      })
       surface.setPointerCapture(e.pointerId)
-      send('down',lane,e.pointerId)
+      send('down', lane, e.pointerId, undefined, e.timeStamp)
     }
-    function pointerMove(e:PointerEvent) {
-      const current=controls.get(e.pointerId)
+    function pointerMove(e: PointerEvent) {
+      const current = controls.get(e.pointerId)
       if (!current) return
-      const lane=laneAt(e.clientX-surface.getBoundingClientRect().left)
-      if (lane!==current.lastLane) {
-        send('move',current.lane,e.pointerId,lane)
-        current.lastLane=lane
+      const lane = laneAt(e.clientX - surface.getBoundingClientRect().left)
+      if (lane !== current.lastLane) {
+        send('move', current.lane, e.pointerId, lane, e.timeStamp)
+        current.lastLane = lane
       }
-      const travel=Math.hypot(e.clientX-current.x,e.clientY-current.y)
-      const velocity=Math.hypot(e.clientX-current.lastX,e.clientY-current.lastY)/Math.max(5,e.timeStamp-current.lastTime)
-      current.lastX=e.clientX
-      current.lastY=e.clientY
-      current.lastTime=e.timeStamp
-      if (!current.flicked&&travel>21&&velocity>.2) {
-        send('flick',current.lane,e.pointerId)
-        current.flicked=true
+      const travel = Math.hypot(e.clientX - current.x, e.clientY - current.y)
+      const velocity =
+        Math.hypot(e.clientX - current.lastX, e.clientY - current.lastY) /
+        Math.max(5, e.timeStamp - current.lastTime)
+      current.lastX = e.clientX
+      current.lastY = e.clientY
+      current.lastTime = e.timeStamp
+      if (!current.flicked && travel > 21 && velocity > 0.2) {
+        send('flick', current.lane, e.pointerId, undefined, e.timeStamp)
+        current.flicked = true
       }
     }
-    function pointerUp(e:PointerEvent) {
-      const current=controls.get(e.pointerId)
-      if (current) send('up',current.lane,e.pointerId)
+    function pointerUp(e: PointerEvent) {
+      const current = controls.get(e.pointerId)
+      if (current) send('up', current.lane, e.pointerId, undefined, e.timeStamp)
       controls.delete(e.pointerId)
     }
-    function keyDown(e:KeyboardEvent) {
-      if (e.code==='Escape') {pause();return}
-      const lane=keys.indexOf(e.code)
-      if (lane<0 || e.repeat || statusRef.current!=='playing') return
+    function keyDown(e: KeyboardEvent) {
+      if (e.code === 'Escape') {
+        pause()
+        return
+      }
+      const lane = keys.indexOf(e.code)
+      if (lane < 0 || e.repeat || statusRef.current !== 'playing') return
       e.preventDefault()
       keysDown.add(e.code)
-      if (!e.shiftKey) for (const id of judgeState.active.keys()) if (id<0 && id!==-1-lane) send('move',-1-id,id,lane)
-      send(e.shiftKey?'flick':'down',lane,-1-lane)
+      if (!e.shiftKey)
+        for (const id of judgeState.active.keys())
+          if (id < 0 && id !== -1 - lane) send('move', -1 - id, id, lane, e.timeStamp)
+      send(e.shiftKey ? 'flick' : 'down', lane, -1 - lane, undefined, e.timeStamp)
     }
-    function keyUp(e:KeyboardEvent) {
-      const lane=keys.indexOf(e.code)
-      if (lane<0) return
+    function keyUp(e: KeyboardEvent) {
+      const lane = keys.indexOf(e.code)
+      if (lane < 0) return
       keysDown.delete(e.code)
-      send('up',lane,-1-lane)
+      send('up', lane, -1 - lane, undefined, e.timeStamp)
     }
-    resetHolds.current=()=>{
-      for (const [id,pointer] of controls) send('up',pointer.lane,id)
+    resetHolds.current = () => {
+      for (const [id, pointer] of controls) send('up', pointer.lane, id)
       for (const key of keysDown) {
-        const lane=keys.indexOf(key)
-        send('up',lane,-1-lane)
+        const lane = keys.indexOf(key)
+        send('up', lane, -1 - lane)
       }
       controls.clear()
       keysDown.clear()
     }
-    function hidden() {if (document.hidden) pause()}
-    const portrait=matchMedia('(orientation: portrait) and (max-width: 1100px)')
-    function rotated() {if (portrait.matches) pause()}
-    surface.addEventListener('pointerdown',pointerDown)
-    surface.addEventListener('pointermove',pointerMove)
-    surface.addEventListener('pointerup',pointerUp)
-    surface.addEventListener('pointercancel',pointerUp)
-    surface.addEventListener('lostpointercapture',pointerUp)
-    window.addEventListener('keydown',keyDown)
-    window.addEventListener('keyup',keyUp)
-    window.addEventListener('blur',pause)
-    document.addEventListener('visibilitychange',hidden)
-    portrait.addEventListener('change',rotated)
-    raf=requestAnimationFrame(render)
-    return ()=>{
+    function hidden() {
+      if (document.hidden) pause()
+    }
+    const portrait = matchMedia('(orientation: portrait) and (max-width: 1100px)')
+    function rotated() {
+      if (portrait.matches) pause()
+    }
+    surface.addEventListener('pointerdown', pointerDown)
+    surface.addEventListener('pointermove', pointerMove)
+    surface.addEventListener('pointerup', pointerUp)
+    surface.addEventListener('pointercancel', pointerUp)
+    surface.addEventListener('lostpointercapture', pointerUp)
+    window.addEventListener('keydown', keyDown)
+    window.addEventListener('keyup', keyUp)
+    window.addEventListener('blur', pause)
+    document.addEventListener('visibilitychange', hidden)
+    portrait.addEventListener('change', rotated)
+    raf = requestAnimationFrame(render)
+    return () => {
       cancelAnimationFrame(raf)
       changes.disconnect()
       clock.current?.dispose()
-      clock.current=null
-      surface.removeEventListener('pointerdown',pointerDown)
-      surface.removeEventListener('pointermove',pointerMove)
-      surface.removeEventListener('pointerup',pointerUp)
-      surface.removeEventListener('pointercancel',pointerUp)
-      surface.removeEventListener('lostpointercapture',pointerUp)
-      window.removeEventListener('keydown',keyDown)
-      window.removeEventListener('keyup',keyUp)
-      window.removeEventListener('blur',pause)
-      document.removeEventListener('visibilitychange',hidden)
-      portrait.removeEventListener('change',rotated)
+      clock.current = null
+      surface.removeEventListener('pointerdown', pointerDown)
+      surface.removeEventListener('pointermove', pointerMove)
+      surface.removeEventListener('pointerup', pointerUp)
+      surface.removeEventListener('pointercancel', pointerUp)
+      surface.removeEventListener('lostpointercapture', pointerUp)
+      window.removeEventListener('keydown', keyDown)
+      window.removeEventListener('keyup', keyUp)
+      window.removeEventListener('blur', pause)
+      document.removeEventListener('visibilitychange', hidden)
+      portrait.removeEventListener('change', rotated)
     }
-  },[chart,settings,track])
-  return <section className="stage" aria-label="游戏舞台">
-    <canvas ref={canvas} aria-label="四轨节奏游玩区域"/>
-    <div className="game-top"><button onClick={status==='playing'?pause:quit}>{status==='playing'?'Ⅱ 暂停':'‹ 退出'}</button><div><b>{track.name}</b><small>{track.title}</small></div><div ref={hud} className="game-hud">0000000 · 0 COMBO</div></div>
-    <div ref={progress} className="game-progress"/>
-    {status!=='playing'&&<div className="stage-overlay"><div><p className="eyebrow">STARWAVE CIRCUIT</p><h2>{status==='paused'?'讯号已暂停':status==='loading'?'正在加载音频':status==='error'?'音频连接失败':track.name}</h2>{status==='ready'&&<p>音符到达判定线时触击 · 键盘 D F J K</p>}<div className="button-line">{status!=='loading'&&<button className="primary" onClick={play}>{status==='paused'?'继续游玩':status==='error'?'重新加载':'启动演奏'} <span>↗</span></button>}{status==='paused'&&<button onClick={restart}>重新开始</button>}<button onClick={quit}>返回</button></div></div></div>}
-  </section>
+  }, [chart, settings, track])
+  return (
+    <section className="stage" aria-label="游戏舞台">
+      <canvas ref={canvas} aria-label="四轨节奏游玩区域" />
+      <div className="game-top">
+        <button onClick={status === 'playing' ? pause : quit}>
+          {status === 'playing' ? 'Ⅱ 暂停' : '‹ 退出'}
+        </button>
+        <div>
+          <b>{track.name}</b>
+          <small>{track.title}</small>
+        </div>
+        <div ref={hud} className="game-hud">
+          0000000 · 0 COMBO
+        </div>
+      </div>
+      <div ref={progress} className="game-progress" />
+      {status !== 'playing' && (
+        <div className="stage-overlay">
+          <div>
+            <p className="eyebrow">STARWAVE CIRCUIT</p>
+            <h2>
+              {status === 'paused'
+                ? '讯号已暂停'
+                : status === 'loading'
+                  ? '正在加载音频'
+                  : status === 'error'
+                    ? '音频连接失败'
+                    : track.name}
+            </h2>
+            {status === 'ready' && <p>音符到达判定线时触击 · 键盘 D F J K</p>}
+            <div className="button-line">
+              {status !== 'loading' && (
+                <button className="primary" onClick={play}>
+                  {status === 'paused' ? '继续游玩' : status === 'error' ? '重新加载' : '启动演奏'}{' '}
+                  <span>↗</span>
+                </button>
+              )}
+              {status === 'paused' && <button onClick={restart}>重新开始</button>}
+              <button onClick={quit}>返回</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
 }

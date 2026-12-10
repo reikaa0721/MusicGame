@@ -37,7 +37,9 @@ PostgreSQL 保存账号、会话、云端成绩、经验、成就和正式谱面
 
 部署从本公开仓库的固定提交构建。GitHub Login Connection 可用时，也可在 Vercel 绑定本仓库的 `main` 分支。
 
-生产可配置具有免费额度的 PostgreSQL，将连接字符串放入加密环境变量 `DATABASE_URL`，并运行 `npm run migrate`。在未连接独立实例时，受控的低流量方案使用 `STARWAVE_BLOB_DATABASE=1`，由 PGlite 在每个函数实例中运行 PostgreSQL，并把压缩逻辑快照写入私有 Blob。Blob ETag 条件更新和冲突重试约束并发提交，函数实例丢失后可从快照恢复。快照有 2 MiB 压缩上限，适合小规模使用。配置了 `DATABASE_URL` 时优先使用独立实例。若使用管理员发布，设置预先确定的 `STARWAVE_ADMIN_EMAIL` 后创建对应账号，或以数据库维护操作授予管理员权限。需要谱面归档时将私有 Blob 连接至项目，并配置 `BLOB_READ_WRITE_TOKEN`。
+生产可配置具有免费额度的 PostgreSQL，将连接字符串放入加密环境变量 `DATABASE_URL`，并运行 `npm run migrate`。在未连接独立实例时，受控的低流量方案使用 `STARWAVE_BLOB_DATABASE=1`，由 PGlite 在每个函数实例中运行 PostgreSQL，并把压缩逻辑快照写入私有 Blob。Blob ETag 条件更新和冲突重试约束并发提交，函数实例丢失后可从快照恢复。快照有 2 MiB 压缩上限，适合小规模使用。配置了 `DATABASE_URL` 时优先使用独立实例。若使用管理员发布，在 Vercel 同时配置 `STARWAVE_ADMIN_EMAIL` 与至少 32 个随机字符的 `STARWAVE_ADMIN_SETUP_KEY`。用该邮箱创建账号并登录后，从个人档案的「管理员授权」输入配置密钥。使用独立数据库时，也可以经维护操作授予管理员权限。需要谱面归档时将私有 Blob 连接至项目，并配置 `BLOB_READ_WRITE_TOKEN`。
+
+详细组件和数据提交路径见 [技术架构](docs/architecture.md)。
 
 ## 测试
 
