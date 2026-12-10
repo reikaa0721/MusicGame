@@ -1,0 +1,92 @@
+[
+  {
+    "file": "afterglow.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "106.704000",
+    "size": "1067444",
+    "bit_rate": "80030"
+  },
+  {
+    "file": "aphelion.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "102.456000",
+    "size": "1024964",
+    "bit_rate": "80031"
+  },
+  {
+    "file": "glass.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "120.060000",
+    "size": "1201004",
+    "bit_rate": "80026"
+  },
+  {
+    "file": "ignition.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "80.892000",
+    "size": "809324",
+    "bit_rate": "80039"
+  },
+  {
+    "file": "nocturne.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "150.660000",
+    "size": "1507004",
+    "bit_rate": "80021"
+  },
+  {
+    "file": "polaris.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "96.048000",
+    "size": "960884",
+    "bit_rate": "80033"
+  },
+  {
+    "file": "redshift.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "84.456000",
+    "size": "844964",
+    "bit_rate": "80038"
+  },
+  {
+    "file": "return.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "101.124000",
+    "size": "1011644",
+    "bit_rate": "80031"
+  },
+  {
+    "file": "undertow.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "88.344000",
+    "size": "883844",
+    "bit_rate": "80036"
+  },
+  {
+    "file": "violet.mp3",
+    "codec_name": "mp3",
+    "sample_rate": "32000",
+    "channels": 2,
+    "duration": "91.476000",
+    "size": "915164",
+    "bit_rate": "80035"
+  }
+]

@@ -1,0 +1,24 @@
+{
+  "viewport": "915×412 Pixel 7 emulation",
+  "context": "headless Chromium",
+  "weakNetwork": "160 ms RTT, 1.5 Mbit/s down, 0.75 Mbit/s up",
+  "readyAfterMs": 6049,
+  "normal": {
+    "frames": 108,
+    "fps": 60,
+    "p95FrameMs": 16.799999999999272,
+    "longFrames": 0
+  },
+  "throttled": {
+    "frames": 83,
+    "fps": 46,
+    "p95FrameMs": 33.399999999999636,
+    "longFrames": 24
+  },
+  "resources": {
+    "totalTransferBytes": 1346600,
+    "audioBodyBytes": 915164,
+    "audioFetches": 1,
+    "navigationDomContentLoadedMs": 704
+  }
+}

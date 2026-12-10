@@ -4,7 +4,7 @@
 
 ## 开发
 
-需要 Node.js 22+ 和 npm。游客演奏可以直接运行。账号、云存档、排行榜和管理员发布使用 PostgreSQL。
+需要 Node.js 24 和 npm。游客演奏可以直接运行。账号、云存档、排行榜和管理员发布使用 PostgreSQL。
 
 ```sh
 npm ci
@@ -24,6 +24,12 @@ npm run dev
 | 暂停 | 点击舞台左上角 | Escape |
 
 [打开 Vercel 正式站](https://starwave-circuit.vercel.app) · [GitHub 源码](https://github.com/reikaa0721/MusicGame)
+
+## 游戏截图
+
+[移动端横屏主界面](docs/screenshots/home-landscape.webp) · [选曲](docs/screenshots/library-landscape.webp) · [演奏](docs/screenshots/game-landscape.webp) · [结算](docs/screenshots/result-landscape.webp) · [角色档案](docs/screenshots/operator-desktop.webp)
+
+![正式站移动端演奏画面](docs/screenshots/game-landscape.webp)
 
 ## 架构
 
@@ -48,10 +54,12 @@ npm run typecheck
 npm test
 npm run build
 npx playwright install chromium
+npm run start
+# 在另一个终端运行
 npm run e2e
 ```
 
-Playwright 默认检查 http://127.0.0.1:3000，可用 `BASE_URL` 改用指定构建。设置 `TEST_DATABASE_URL` 指向隔离测试库后执行 API 集成测试。测试会创建并移除专用测试账号，并为服务器时限用例修改该账号赛前凭证的时间。
+Playwright 默认检查 http://127.0.0.1:3000，可用 `BASE_URL` 改用指定构建。设置 `TEST_DATABASE_URL` 指向隔离测试库后执行 API 集成测试。设置 `RUN_OFFLINE_SYNC=1` 可运行约 90 秒的断网整曲与联网补传验证。Linux WebKit 需要先执行 `npx playwright install --with-deps webkit`，然后设置 `RUN_WEBKIT=1`。测试会创建并移除专用测试账号，并为服务器时限用例修改该账号赛前凭证的时间。
 
 ## 素材
 

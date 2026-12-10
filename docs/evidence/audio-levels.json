@@ -1,0 +1,152 @@
+[
+  {
+    "track": "afterglow",
+    "peakDbfs": -1.3,
+    "sectionRmsDbfs": [
+      -18.2,
+      -16.9,
+      -14.9,
+      -18.5,
+      -14.9,
+      -16.9,
+      -14.9,
+      -18.8
+    ],
+    "samplesPerChannel": 3413333
+  },
+  {
+    "track": "aphelion",
+    "peakDbfs": -0.5,
+    "sectionRmsDbfs": [
+      -18.2,
+      -15.9,
+      -14.2,
+      -18.2,
+      -14.2,
+      -15.9,
+      -14.2,
+      -18.7
+    ],
+    "samplesPerChannel": 3276800
+  },
+  {
+    "track": "glass",
+    "peakDbfs": -0.8,
+    "sectionRmsDbfs": [
+      -18.9,
+      -17.3,
+      -15.2,
+      -18.6,
+      -15.2,
+      -17.3,
+      -15.3,
+      -18.8
+    ],
+    "samplesPerChannel": 3840000
+  },
+  {
+    "track": "ignition",
+    "peakDbfs": -1.2,
+    "sectionRmsDbfs": [
+      -17.7,
+      -15.2,
+      -13.5,
+      -17.9,
+      -13.5,
+      -15.2,
+      -13.5,
+      -18.3
+    ],
+    "samplesPerChannel": 2586947
+  },
+  {
+    "track": "nocturne",
+    "peakDbfs": -7.9,
+    "sectionRmsDbfs": [
+      -21.5,
+      -21.6,
+      -21.6,
+      -21.6,
+      -21.6,
+      -21.6,
+      -21.6,
+      -21.6
+    ],
+    "samplesPerChannel": 4818863
+  },
+  {
+    "track": "polaris",
+    "peakDbfs": -1.5,
+    "sectionRmsDbfs": [
+      -17.8,
+      -16.7,
+      -14.8,
+      -18.3,
+      -14.7,
+      -16.7,
+      -14.7,
+      -18.2
+    ],
+    "samplesPerChannel": 3072000
+  },
+  {
+    "track": "redshift",
+    "peakDbfs": -0.9,
+    "sectionRmsDbfs": [
+      -18.0,
+      -15.4,
+      -13.6,
+      -18.3,
+      -13.6,
+      -15.4,
+      -13.6,
+      -18.6
+    ],
+    "samplesPerChannel": 2700659
+  },
+  {
+    "track": "return",
+    "peakDbfs": -1.2,
+    "sectionRmsDbfs": [
+      -18.1,
+      -16.8,
+      -14.7,
+      -18.4,
+      -14.7,
+      -16.8,
+      -14.7,
+      -18.4
+    ],
+    "samplesPerChannel": 3233711
+  },
+  {
+    "track": "undertow",
+    "peakDbfs": -1.7,
+    "sectionRmsDbfs": [
+      -17.8,
+      -16.6,
+      -14.5,
+      -18.4,
+      -14.5,
+      -16.6,
+      -14.5,
+      -18.6
+    ],
+    "samplesPerChannel": 2824828
+  },
+  {
+    "track": "violet",
+    "peakDbfs": -1.8,
+    "sectionRmsDbfs": [
+      -18.0,
+      -16.7,
+      -14.6,
+      -18.4,
+      -14.6,
+      -16.7,
+      -14.6,
+      -18.4
+    ],
+    "samplesPerChannel": 2925714
+  }
+]

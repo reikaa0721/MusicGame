@@ -6,3 +6,5 @@
 - `public/audio/*.mp3` 由项目内的 NumPy 合成器创作及渲染，没有使用采样包或第三方录音。用 FFmpeg 编码为 32 kHz 双声道 MP3。
 - 应用标志与图标由项目绘制。界面使用系统字体回退。
 - 设计参考为官方站点。参考 Arcaea 的谱面分层与曲目分级、CHUNITHM 的接触轨道视觉反馈，以及 maimai 的独立结算和演出节奏。[Arcaea](https://arcaea.lowiro.com/en) · [CHUNITHM](https://chunithm.sega.jp/) · [maimai](https://maimai.sega.jp/) · [Project SEKAI](https://pjsekai.sega.jp/) · [Muse Dash](https://musedash.peropero.net/)
+
+Next.js、React、React DOM、node-postgres 和 Zod 使用 MIT 许可。PGlite 与 Vercel Blob SDK 使用 Apache-2.0 许可。依赖版本固定在项目锁文件。

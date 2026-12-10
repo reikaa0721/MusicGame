@@ -1,0 +1,14 @@
+[
+  {
+    "requestedHz": 60,
+    "observedCallbackHz": 60,
+    "perfect": 1,
+    "audioAdvanceAfterStall": 348
+  },
+  {
+    "requestedHz": 120,
+    "observedCallbackHz": 120,
+    "perfect": 1,
+    "audioAdvanceAfterStall": null
+  }
+]

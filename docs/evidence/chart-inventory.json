@@ -1,0 +1,382 @@
+[
+  {
+    "id": "violet",
+    "name": "VIOLET SIGNAL",
+    "bpm": 168,
+    "genre": "Artcore",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "afterglow",
+    "name": "AFTERGLOW",
+    "bpm": 144,
+    "genre": "Future Bass",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "redshift",
+    "name": "RED SHIFT",
+    "bpm": 182,
+    "genre": "J-Core",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "nocturne",
+    "name": "NOCTURNE",
+    "bpm": 102,
+    "genre": "Piano",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 186,
+        "types": {
+          "tap": 163,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 274,
+        "types": {
+          "tap": 251,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "aphelion",
+    "name": "APHELION",
+    "bpm": 150,
+    "genre": "Trance",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "undertow",
+    "name": "UNDERTOW",
+    "bpm": 174,
+    "genre": "Drum & Bass",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "ignition",
+    "name": "IGNITION",
+    "bpm": 190,
+    "genre": "Hardcore",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "glass",
+    "name": "GLASS ORBIT",
+    "bpm": 128,
+    "genre": "Electronic",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "polaris",
+    "name": "POLARIS",
+    "bpm": 160,
+    "genre": "Artcore",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  },
+  {
+    "id": "return",
+    "name": "RETURN VECTOR",
+    "bpm": 152,
+    "genre": "Future Bass",
+    "chartNotes": [
+      {
+        "level": "NORMAL",
+        "notes": 148,
+        "types": {
+          "tap": 141,
+          "hold": 7,
+          "slide": 0,
+          "flick": 0
+        }
+      },
+      {
+        "level": "HARD",
+        "notes": 248,
+        "types": {
+          "tap": 225,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      },
+      {
+        "level": "EXPERT",
+        "notes": 360,
+        "types": {
+          "tap": 337,
+          "hold": 0,
+          "slide": 7,
+          "flick": 16
+        }
+      }
+    ]
+  }
+]
