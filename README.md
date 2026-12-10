@@ -23,7 +23,7 @@ npm run dev
 | Flick | 在判定线附近快速划动 | Shift 加对应轨道键 |
 | 暂停 | 点击舞台左上角 | Escape |
 
-公开仓库地址见 [MusicGame](https://github.com/reikaa0721/MusicGame)。Vercel 正式地址将在部署核验后登记。
+[打开 Vercel 正式站](https://starwave-circuit.vercel.app) · [GitHub 源码](https://github.com/reikaa0721/MusicGame)
 
 ## 架构
 
@@ -31,11 +31,13 @@ Next.js App Router 提供游戏客户端和 Node.js Serverless API。React 负�
 
 PostgreSQL 保存账号、会话、云端成绩、经验、成就和正式谱面。赛前凭证绑定用户与谱面快照，提交时服务器校验输入序列、重算成绩，并在事务内记录凭证消费与积分。请求节流同样由数据库维护。自动化输入仍可能伪造，排行榜采用基础防作弊策略。
 
-配置私有 Vercel Blob 后，正式谱面还会按内容版本写入对象存储。发布和比赛快照由 PostgreSQL 维护。内置音频与场景随部署分发。Service Worker 保存应用资源，选曲界面的离线键下载相应音频。已取得服务器赛前凭证的演奏在网络中断时可排队同步。离线启动的新演奏保留为本地成绩。
+配置私有 Vercel Blob 后，正式谱面还会按内容版本写入对象存储。发布和比赛快照由 PostgreSQL 维护。内置音频与场景随部署分发。Service Worker 保存应用资源，选曲界面的离线键下载相应音频。已取得服务器赛前凭证的演奏在网络中断时可排队同步。登录后下载一首歌可为当前难度预留一次离线可同步演奏。其余离线演奏计入本地纪录。
 
 ## 云端配置
 
-在 Vercel 连接本仓库的 `main` 分支。配置具有免费额度的 PostgreSQL 实例并将连接字符串放入加密环境变量 `DATABASE_URL`。构建与数据库迁移可独立执行。若使用管理员发布，设置预先确定的 `STARWAVE_ADMIN_EMAIL` 后创建对应账号，或以数据库维护操作授予管理员权限。需要谱面归档时将私有 Blob 连接至项目，并配置 `BLOB_READ_WRITE_TOKEN`。
+部署从本公开仓库的固定提交构建。GitHub Login Connection 可用时，也可在 Vercel 绑定本仓库的 `main` 分支。
+
+生产可配置具有免费额度的 PostgreSQL，将连接字符串放入加密环境变量 `DATABASE_URL`，并运行 `npm run migrate`。在未连接独立实例时，受控的低流量方案使用 `STARWAVE_BLOB_DATABASE=1`，由 PGlite 在每个函数实例中运行 PostgreSQL，并把压缩逻辑快照写入私有 Blob。Blob ETag 条件更新和冲突重试约束并发提交，函数实例丢失后可从快照恢复。快照有 2 MiB 压缩上限，适合小规模使用。配置了 `DATABASE_URL` 时优先使用独立实例。若使用管理员发布，设置预先确定的 `STARWAVE_ADMIN_EMAIL` 后创建对应账号，或以数据库维护操作授予管理员权限。需要谱面归档时将私有 Blob 连接至项目，并配置 `BLOB_READ_WRITE_TOKEN`。
 
 ## 测试
 

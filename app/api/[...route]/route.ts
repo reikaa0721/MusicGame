@@ -1,12 +1,13 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {put} from '@vercel/blob'
-import {NextResponse,type NextRequest} from 'next/server'
+import {NextResponse,NextRequest} from 'next/server'
 import {z} from 'zod'
 import {beatTime,chartFor,parseChart,type Chart} from '../../../lib/chart'
 import {tracks} from '../../../lib/catalog'
+import {blobDatabaseEnabled,inBlobDatabase} from '../../../lib/blob-db'
 import {earned} from '../../../lib/profile'
 import {replayChart,replaySchema} from '../../../lib/replay'
-import {ApiError,audience,db,establish,logout,passwordHash,passwordMatches,profileFor,throttle,transaction} from '../../../lib/server'
+import {ApiError,audience,databaseMode,db,establish,logout,passwordHash,passwordMatches,profileFor,throttle,transaction} from '../../../lib/server'
 
 export const runtime='nodejs'
 export const dynamic='force-dynamic'
@@ -40,7 +41,7 @@ async function body(request:NextRequest) {
 }
 async function currentChart({track,difficulty}:Selection):Promise<Chart> {
   const base=chartFor(tracks.find(item=>item.id===track)!,difficulty)
-  if (!process.env.DATABASE_URL) return base
+  if (!databaseMode()) return base
   const result=await db().query('SELECT content FROM charts WHERE track=$1 AND difficulty=$2',[track,difficulty])
   return result.rows[0]?.content??base
 }
@@ -50,9 +51,9 @@ async function dispatch(request:NextRequest,context:Context) {
   const params=Object.fromEntries(request.nextUrl.searchParams)
   if(method==='GET') {
     if(route==='health') {
-      if (!process.env.DATABASE_URL) return json({app:'starwave',database:'unconfigured'})
+      if (!databaseMode()) return json({app:'starwave',database:'unconfigured'})
       await db().query('SELECT 1')
-      return json({app:'starwave',database:'ready'})
+      return json({app:'starwave',database:'ready',mode:databaseMode()})
     }
     if(route==='me') {
       const id=await audience(request)
@@ -101,7 +102,7 @@ async function dispatch(request:NextRequest,context:Context) {
     const chart=await currentChart(selected)
     const ticket=randomUUID()
     await db().query('INSERT INTO runs(id,player,track,difficulty,chart) VALUES($1,$2,$3,$4,$5)',[ticket,player,selected.track,selected.difficulty,JSON.stringify(chart)])
-    if(Math.random()<.04)void db().query("DELETE FROM runs WHERE started_at<now()-interval '8 days'").catch(()=>{})
+    if(Math.random()<.04)await db().query("DELETE FROM runs WHERE started_at<now()-interval '8 days'")
     return json({ticket,chart},201)
   }
   if(method==='POST'&&route==='scores') {
@@ -148,12 +149,21 @@ async function dispatch(request:NextRequest,context:Context) {
   }
   throw new ApiError(404,'接口不存在')
 }
-async function handle(request:NextRequest,context:Context) {
+async function respond(request:NextRequest,context:Context) {
   try{return await dispatch(request,context)}
   catch(error) {
     if(error instanceof ApiError)return json({error:error.message},error.status)
     if(error instanceof z.ZodError)return json({error:'提交参数无效'},400)
     console.error('Starwave API:',error instanceof Error?error.name:'unknown')
+    return json({error:'云服务暂不可用'},503)
+  }
+}
+async function handle(request:NextRequest,context:Context) {
+  const route=(await context.params).route.join('/')
+  if(!blobDatabaseEnabled()||route==='catalog'||(route==='me'&&!request.cookies.has('starwave_session')))return respond(request,context)
+  try {return await inBlobDatabase(()=>respond(new NextRequest(request.clone()),context))}
+  catch(error){
+    console.error('Starwave database:',error instanceof Error?error.name:'unknown')
     return json({error:'云服务暂不可用'},503)
   }
 }
