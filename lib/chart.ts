@@ -1,6 +1,6 @@
-import elevate from './music/elevate.json'
-import glitch from './music/glitch.json'
-import led from './music/led.json'
+import elevate from './music/elevate.json' with { type: 'json' }
+import glitch from './music/glitch.json' with { type: 'json' }
+import led from './music/led.json' with { type: 'json' }
 import type { Track } from './catalog'
 
 export const kinds = ['tap', 'hold', 'slide', 'flick'] as const

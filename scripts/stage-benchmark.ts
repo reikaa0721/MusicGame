@@ -15,7 +15,7 @@ const events = timeChart(chartFor(track, 2)).flatMap(note => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 const rows = []
 try {
-  for (const cpu of [4,1]) for (let quality=0; quality<4; quality++) for(let trial=1;trial<=3;trial++) {
+  for (const cpu of (process.env.CPU ? [Number(process.env.CPU)] : [4,1])) for (const quality of (process.env.QUALITY ? [Number(process.env.QUALITY)] : [0,1,2,3])) for(let trial=1;trial<=3;trial++) {
     const context = await browser.newContext({ ...devices['Pixel 7'], viewport:{width:915,height:412}, serviceWorkers:'block' })
     const page = await context.newPage()
     await page.addInitScript('window.__name = fn => fn')

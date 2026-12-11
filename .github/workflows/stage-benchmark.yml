@@ -1,0 +1,54 @@
+name: RED SHIFT stage benchmark
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        quality: [0, 1, 2, 3]
+        cpu: [1, 4]
+    env:
+      CPU: ${{ matrix.cpu }}
+      QUALITY: ${{ matrix.quality }}
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f1d1e8a9c1bd509416f3ad6e324a4360d5973d97
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - name: Prepare the two production builds
+        run: |
+          mv baseline "$RUNNER_TEMP/starwave-baseline"
+          npm ci
+          npm run build
+          cd "$RUNNER_TEMP/starwave-baseline"
+          npm ci
+          npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run the same real-time replay three times per revision
+        run: |
+          npm run start -- -p 3001 > /tmp/current.log 2>&1 &
+          (cd "$RUNNER_TEMP/starwave-baseline" && npm run start -- -p 3002) > /tmp/baseline.log 2>&1 &
+          for port in 3002 3001; do
+            for attempt in {1..30}; do
+              if curl -fsS "http://localhost:$port" > /dev/null; then break; fi
+              sleep 1
+            done
+            BASE_URL="http://localhost:$port" REPORT="stage-$port-$CPU-$QUALITY.json" npx tsx scripts/stage-benchmark.ts
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stage-${{ matrix.cpu }}-${{ matrix.quality }}
+          path: stage-*.json

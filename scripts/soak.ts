@@ -18,12 +18,13 @@ const wide = await browser.newContext({ ...devices['iPhone 13'], viewport: { wid
 await Promise.all(
   [desktop, mobile, wide].map((context) =>
     context.addInitScript(() => {
+      localStorage.setItem('starwave-settings', JSON.stringify({ quality: 0 }))
       const original = AudioBufferSourceNode.prototype.start
       AudioBufferSourceNode.prototype.start = function (
         ...args: Parameters<AudioBufferSourceNode['start']>
       ) {
         const runtime = window as TestWindow
-        runtime.runAudio = {
+        if ((this.buffer?.duration ?? 0) > 1) runtime.runAudio = {
           context: this.context,
           start: args[0] ?? 0,
           duration: this.buffer?.duration ?? 0,

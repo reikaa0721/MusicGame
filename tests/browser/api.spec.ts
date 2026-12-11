@@ -66,6 +66,7 @@ test('PostgreSQL integration: account, session, anti-cheat, idempotent score and
       score: persisted.records['violet:0'].score,
       rank: 'D',
     })
+    const priorVersion = (await leaderboard.json()).currentVersion
     const renamed = await request.patch('/api/profile', { data: { name: 'Orbit Pilot' } })
     expect((await renamed.json()).profile.name).toBe('Orbit Pilot')
     await request.post('/api/logout', { data: {} })
@@ -87,6 +88,9 @@ test('PostgreSQL integration: account, session, anti-cheat, idempotent score and
     expect(
       (await request.post('/api/charts', { data: { ...selected, chart: published } })).status()
     ).toBe(200)
+    const archived = await request.get('/api/board?track=violet&difficulty=0&version=' + priorVersion)
+    expect((await archived.json()).entries[0].score).toBe(persisted.records['violet:0'].score)
+    expect((await archived.json()).archives).toContain(priorVersion)
     const bundle = await request.get('/api/charts?track=violet&bundle=1')
     expect((await bundle.json()).charts[0].notes).toHaveLength(3)
     expect((await (await request.get('/api/board?track=violet&difficulty=0')).json()).entries).toEqual(
