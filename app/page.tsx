@@ -110,6 +110,8 @@ export default function Page() {
     track: Track
   } | null>(null)
   const [ranking, setRanking] = useState<{ name: string; score: number; rank: string }[]>([])
+  const [boardVersion, setBoardVersion] = useState('')
+  const [archives, setArchives] = useState<string[]>([])
   const [rankingStatus, setRankingStatus] = useState('')
   const [register, setRegister] = useState(false)
   const [profileOption, setProfileOption] = useState<'edit' | 'admin' | 'delete'>('edit')
@@ -228,9 +230,10 @@ export default function Page() {
     let current = true
     setRankingStatus('正在读取排行榜…')
     setRanking([])
-    api('board?track=' + track.id + '&difficulty=' + difficulty)
+    api('board?track=' + track.id + '&difficulty=' + difficulty + (boardVersion ? '&version=' + boardVersion : ''))
       .then((data) => {
         if (current) {
+          setArchives(data.archives ?? [])
           setRanking(data.entries)
           setRankingStatus(data.entries.length ? '' : '暂无已验证成绩')
         }
@@ -241,7 +244,7 @@ export default function Page() {
     return () => {
       current = false
     }
-  }, [screen, track, difficulty])
+  }, [screen, track, difficulty, boardVersion])
   useEffect(() => {
     if (screen === 'library')
       carousel.current
@@ -989,7 +992,7 @@ export default function Page() {
             <select
               aria-label="排行榜曲目"
               value={track.id}
-              onChange={(e) => setTrack(visibleCatalog.find((song) => song.id === e.target.value)!)}
+              onChange={(e) => { setBoardVersion(''); setTrack(visibleCatalog.find((song) => song.id === e.target.value)!) }}
             >
               {visibleCatalog.map((song) => (
                 <option key={song.id} value={song.id}>
@@ -1000,7 +1003,7 @@ export default function Page() {
             <select
               aria-label="排行榜难度"
               value={difficulty}
-              onChange={(e) => setDifficulty(Number(e.target.value))}
+              onChange={(e) => { setBoardVersion(''); setDifficulty(Number(e.target.value)) }}
             >
               {difficulties.map((level, index) => (
                 <option key={level} value={index}>
@@ -1009,6 +1012,9 @@ export default function Page() {
               ))}
             </select>
           </div>
+          {archives.length > 0 && <select aria-label="排行榜谱面版本" value={boardVersion} onChange={e => setBoardVersion(e.target.value)}>
+            <option value="">当前谱面</option>{archives.map(version => <option key={version} value={version}>历史 · {version.slice(0, 8)}</option>)}
+          </select>}
           <p role="status">{rankingStatus}</p>
           <ol>
             {ranking.map((entry, index) => (

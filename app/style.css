@@ -1185,3 +1185,10 @@ input[type='file'][hidden] {
   scrollbar-width: thin;
 }
 .stage .stage-scenery { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+@media (orientation: landscape) and (max-height: 370px) {
+  .results { align-items: center; }
+  .result-info h2 { font-size: clamp(28px, 10vh, 38px); margin: 0; }
+  .result-info .button-line { margin: 4px 0; }
+  .result-info .notice:empty { display: none; }
+  .result-info .primary { min-height: 44px; }
+}

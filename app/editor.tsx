@@ -121,7 +121,7 @@ export default function Editor({
   }
   function exportChart() {
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(chart, null, 2)], { type: 'application/json' })
+      new Blob([JSON.stringify(parseChart(chart), null, 2)], { type: 'application/json' })
     )
     const link = document.createElement('a')
     link.href = url
@@ -390,7 +390,7 @@ export default function Editor({
               className="primary"
               onClick={() => {
                 audio.current?.pause()
-                onTest(chart)
+                onTest(parseChart(chart))
               }}
             >
               测试谱面 <span>↗</span>

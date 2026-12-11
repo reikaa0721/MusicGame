@@ -46,10 +46,21 @@ export function chartFor(track: Track, difficulty: number): Chart {
     const pattern = piano ? [0, 1.5, 3] : breakbeat ? [0, 1, 2.5, 3] : [0, 1, 2, 3]
     const downbeats = piano ? [0, 3] : breakbeat ? [0, 2.5] : [0, 2]
     const peak = piano ? [0, 0.375, 1.5, 1.875, 3, 3.375] : [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]
-    const offsets =
+    let offsets =
       [intense ? (piano ? pattern : [...downbeats, 3]) : downbeats, pattern, intense ? peak : pattern][
         difficulty
       ] ?? pattern
+    // The bass ostinato in the reprise anticipates beats two and four.
+    // The solo piano maintains its dotted motif and answers at +3/8.
+    if (section === 4 || section === 6) {
+      if (piano) offsets = [[0, 1.5, 3], [0, 1.5, 1.875, 3], peak][difficulty]
+      else if (breakbeat) offsets = [[0, 2.5], [0, 1, 2.5, 3], [0, 0.5, 1, 1.5, 2.5, 3, 3.5]][difficulty]
+      else if (track.genre === 'Future Bass' || track.genre === 'Electronic')
+        offsets = [[0, 2], [0, 1.5, 2, 3.5], [0, 0.75, 1.5, 2, 2.75, 3, 3.5]][difficulty]
+      else if (difficulty === 1 && bar % 4 === 3) offsets = [0, 1, 2, 3, 3.5]
+    }
+    // Leave space for the octave-down outro and its two-second amplitude fade.
+    if (section === 7 && bar >= 60) offsets = difficulty === 0 ? [0] : piano ? [0, 1.5, 3] : [0, 2]
     offsets.forEach((offset, step) => {
       const lane = (lead + [0, 2, 1, 3][step % 4]) % 4
       const beat = bar * 4 + offset

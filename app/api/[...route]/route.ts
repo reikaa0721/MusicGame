@@ -136,13 +136,19 @@ async function dispatch(request: NextRequest, context: Context) {
     if (route === 'board') {
       const { track, difficulty } = selection.parse(params)
       await throttle(request, 'board', 90)
-      const version = chartVersion(await currentChart({ track, difficulty }))
+      const currentVersion = chartVersion(await currentChart({ track, difficulty }))
+      const version = params.version === undefined ? currentVersion :
+        z.union([z.string().regex(/^[0-9a-f]{64}$/), z.literal('legacy')]).parse(params.version)
+      const archives = await db().query(
+        'SELECT DISTINCT chart_version FROM scores WHERE track=$1 AND difficulty=$2 AND score>0 AND chart_version<>$3 ORDER BY chart_version',
+        [track, difficulty, currentVersion]
+      )
       const result = await db().query(
         `SELECT p.name,s.score,s.result->>'rank' AS rank FROM scores s JOIN players p ON p.id=s.player
          WHERE s.track=$1 AND s.difficulty=$2 AND s.chart_version=$3 AND s.score>0 ORDER BY s.score DESC,s.achieved_at ASC LIMIT 50`,
-        [track, difficulty, version]
+        [track, difficulty, version === 'legacy' ? '' : version]
       )
-      return json({ entries: result.rows })
+      return json({ entries: result.rows, currentVersion, archives: archives.rows.map(row => row.chart_version || 'legacy') })
     }
     throw new ApiError(404, '接口不存在')
   }

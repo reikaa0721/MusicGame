@@ -300,7 +300,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           ctx.closePath()
           ctx.fillStyle = color + '66'
           ctx.fill()
-          across(lane, end, color, 3)
+          across(lane, end, color, Math.max(3, end * 7))
+          across(lane, end, '#ffffff', 1.5)
         }
         if (budget > 2) {
           ctx.globalAlpha = 0.22
