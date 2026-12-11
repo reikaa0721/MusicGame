@@ -34,11 +34,11 @@ const actions: Action[] = [
   { t: 4.75, lane: 2, input: 'flick', id: 5 },
 ]
 const payload = { ticket: 'a9fde134-e503-4e20-a15c-8b41ddc730fd', offset: 0, actions }
-test('30 generated charts are valid and sorted and have unique simultaneous lanes', () => {
+test('All catalog charts are valid and sorted and have unique simultaneous lanes', () => {
   for (const track of tracks)
     for (let difficulty = 0; difficulty < 3; difficulty++) {
       const compiled = timeChart(parseChart(chartFor(track, difficulty)))
-      assert.ok(compiled.length > 100)
+      assert.ok(compiled.length / ((track.beats * 60) / track.bpm) > 0.8)
       assert.ok(compiled.every((note, i) => i === 0 || note.time >= compiled[i - 1].time))
       assert.ok(compiled.every((note) => note.end < (track.beats * 60) / track.bpm))
     }

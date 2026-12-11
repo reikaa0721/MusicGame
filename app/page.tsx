@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { characters, difficulties, logs, palettes, tracks, type Track } from '../lib/catalog'
 import { chartFor, parseChart, type Chart } from '../lib/chart'
+import { guestCredits } from '../lib/catalog'
 import { defaults, outputs, restoreSettings, type Output, type Settings } from '../lib/settings'
 import type { Action, Result } from '../lib/judge'
 import { achievements, earned, type Profile, type RecordEntry } from '../lib/profile'
@@ -115,6 +116,27 @@ export default function Page() {
   const [busy, setBusy] = useState(false)
   const ticket = useRef<{ id: string; player: string; reservation?: string } | null>(null)
   const installPrompt = useRef<InstallEvent | null>(null)
+  const preview = useRef<HTMLAudioElement | null>(null)
+  const [previewing, setPreviewing] = useState(false)
+  const credit = guestCredits[track.id]
+  useEffect(() => {
+    setPreviewing(false)
+    return () => { preview.current?.pause(); preview.current = null }
+  }, [screen, track.id])
+  async function previewTrack() {
+    if (previewing) { preview.current?.pause(); setPreviewing(false); return }
+    const clip = new Audio('/audio/' + track.id + '.mp3')
+    preview.current?.pause()
+    preview.current = clip
+    const start = credit?.preview ?? 64 * 60 / track.bpm
+    clip.currentTime = start
+    clip.volume = settings.volume
+    clip.ontimeupdate = () => {
+      if (clip.currentTime >= start + 14) { clip.pause(); setPreviewing(false) }
+    }
+    try { await clip.play(); if (preview.current === clip) setPreviewing(true) }
+    catch { if (preview.current === clip) setMessage('试听加载失败') }
+  }
   const carousel = useRef<HTMLDivElement>(null)
   const drafts = useRef<Record<string, Chart>>({})
   const activeTheme =
@@ -585,7 +607,7 @@ export default function Page() {
                 {String(Math.floor((track.beats * 60) / track.bpm) % 60).padStart(2, '0')}
               </p>
               <h2>{track.name}</h2>
-              <p>{track.title}</p>
+              <p>{track.title} {credit && <a href={'https://opengameart.org/content/' + credit.source} target="_blank" rel="noreferrer">{credit.artist} · {credit.license}</a>}</p>
               <div className="difficulty">
                 {difficulties.map((label, index) => (
                   <button
@@ -606,6 +628,7 @@ export default function Page() {
                 <button className="primary" disabled={busy} onClick={() => void begin()}>
                   {busy ? '正在连接' : '演奏'} <span>↗</span>
                 </button>
+                <button onClick={() => void previewTrack()}>{previewing ? '停止试听' : '试听'}</button>
                 <button onClick={() => void download()}>↓ 离线</button>
               </div>
               <div className="notice" aria-live="polite">

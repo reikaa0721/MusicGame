@@ -1,4 +1,4 @@
-const SHELL = 'starwave-shell-v3'
+const SHELL = 'starwave-shell-v4'
 const DOWNLOADS = 'starwave-downloads-v1'
 const assets = [
   '/',
@@ -18,6 +18,7 @@ const assets = [
     'sector-1',
     'sector-2',
     'sector-3',
+    'elevate', 'glitch', 'led',
     'violet',
     'afterglow',
     'redshift',

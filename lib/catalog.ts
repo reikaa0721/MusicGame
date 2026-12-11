@@ -1,3 +1,8 @@
+export const guestCredits: Record<string, { artist: string; license: string; source: string; preview: number }> = {
+  elevate: { artist: 'Fupi', license: 'CC0 1.0', source: 'elevate-instrument-tracks', preview: 33.1 },
+  glitch: { artist: 'Gichco', license: 'CC0 1.0', source: 'bright-glitch-dnb-theme-piano', preview: 72 },
+  led: { artist: 'ClaytonMM', license: 'CC BY 4.0', source: 'led', preview: 32 },
+}
 export const tracks = [
   ['violet', 'VIOLET SIGNAL', '紫罗兰讯号', 'Artcore', 168, 0, 0],
   ['afterglow', 'AFTERGLOW', '海平线残光', 'Future Bass', 144, 1, 3],
@@ -9,7 +14,10 @@ export const tracks = [
   ['glass', 'GLASS ORBIT', '玻璃轨道', 'Electronic', 128, 3, 11],
   ['polaris', 'POLARIS', '北极星来信', 'Artcore', 160, 0, 4],
   ['return', 'RETURN VECTOR', '归航矢量', 'Future Bass', 152, 1, 6],
-].map(([id, name, title, genre, bpm, theme, root]) => ({
+  ['elevate', 'ELEVATE', '升空', 'Melodic Electronic', 174, 1, 0, 468],
+  ['glitch', 'i++', '明亮碎拍钢琴', 'Glitch Drum & Bass', 160, 0, 0, 608.13],
+  ['led', 'LED', '琴键与脉冲', 'Piano Groove', 120, 2, 0, 184.128],
+].map(([id, name, title, genre, bpm, theme, root, length]) => ({
   id: String(id),
   name: String(name),
   title: String(title),
@@ -17,7 +25,7 @@ export const tracks = [
   bpm: Number(bpm),
   theme: Number(theme),
   root: Number(root),
-  beats: 256,
+  beats: Number(length ?? 256),
 }))
 export type Track = (typeof tracks)[number] & { visible?: boolean }
 export const difficulties = ['NORMAL', 'HARD', 'EXPERT'] as const

@@ -1,3 +1,6 @@
+import elevate from './music/elevate.json'
+import glitch from './music/glitch.json'
+import led from './music/led.json'
 import type { Track } from './catalog'
 
 export const kinds = ['tap', 'hold', 'slide', 'flick'] as const
@@ -23,7 +26,16 @@ export function beatTime(tempo: Tempo[], beat: number): number {
   return time
 }
 
+const guestScores: Record<string, number[][][]> = { elevate, glitch, led }
+
 export function chartFor(track: Track, difficulty: number): Chart {
+  const guest = guestScores[track.id]?.[difficulty]
+  if (guest) return {
+    tempo: [{ beat: 0, bpm: track.bpm }], beats: track.beats,
+    notes: guest.map(([beat, lane, symbol, length]) => ({
+      beat, lane, kind: symbol === 1 ? 'hold' : symbol === 2 ? 'flick' : 'tap', ...(length ? { length } : {}),
+    })),
+  }
   const notes: Note[] = []
   for (let bar = 1; bar < track.beats / 4 - 1; bar++) {
     const section = Math.floor(bar / 8)
