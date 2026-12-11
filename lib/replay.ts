@@ -6,7 +6,7 @@ const action = z
   .object({
     t: z.number().min(0).max(3600),
     lane: z.number().int().min(0).max(3),
-    input: z.enum(['down', 'up', 'flick', 'move']),
+    input: z.enum(['down', 'up', 'flick', 'move', 'cancel']),
     target: z.number().int().min(0).max(3).optional(),
     id: z
       .number()
@@ -45,7 +45,7 @@ export function replayChart(chart: Chart, payload: z.infer<typeof replaySchema>,
     if (event.input === 'down') {
       if (lane !== undefined) throw new Error('触点重复按下')
       held.set(event.id, event.lane)
-    } else if (event.input === 'up') {
+    } else if (event.input === 'up' || event.input === 'cancel') {
       if (event.id >= 0 && lane !== event.lane) throw new Error('触点释放无效')
       held.delete(event.id)
     } else if (

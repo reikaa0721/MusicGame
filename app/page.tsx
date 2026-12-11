@@ -88,6 +88,7 @@ const localProfileKey = (id?: string | null) => (id ? 'starwave-local-' + id : '
 const offlineChartKey = (id: string, difficulty: number) => 'starwave-chart-' + id + ':' + difficulty
 const reservedKey = (id: string, difficulty: number) => 'starwave-reserved-' + id + ':' + difficulty
 export default function Page() {
+  const [installHint, setInstallHint] = useState(false)
   const [screen, setScreen] = useState<Screen>('opening')
   const [ready, setReady] = useState(false)
   const [settings, setSettings] = useState<Settings>(defaults)
@@ -167,6 +168,11 @@ export default function Page() {
     else localStorage.removeItem('starwave-linked-player')
   }
   useEffect(() => {
+    const viewport = window.visualViewport
+    const resize = () => document.documentElement.style.setProperty('--visible-height', (viewport?.height ?? innerHeight) + 'px')
+    resize()
+    viewport?.addEventListener('resize', resize)
+    setInstallHint(/iPhone/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches && !localStorage.getItem('starwave-install-hint'))
     setReady(true)
     setSettings(restoreSettings(read('starwave-settings', {})))
     setLocal(read(localProfileKey(read<string | null>('starwave-linked-player', null)), initial))
@@ -190,6 +196,7 @@ export default function Page() {
     if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production')
       void navigator.serviceWorker.register('/sw.js').catch(() => {})
     return () => {
+      viewport?.removeEventListener('resize', resize)
       window.removeEventListener('online', online)
       window.removeEventListener('beforeinstallprompt', prompt)
     }
@@ -456,7 +463,10 @@ export default function Page() {
           <button className="primary" disabled={!ready} onClick={() => go('home')}>
             进入回路 <span>↗</span>
           </button>
-          <p className="eyebrow">ORIGINAL RHYTHM GAME</p>
+          {installHint ? <button className="install-hint" onClick={() => {
+            localStorage.setItem('starwave-install-hint', '1')
+            setInstallHint(false)
+          }}>想隐藏 Safari 工具栏？分享 → 添加到主屏幕 · 知道了</button> : <p className="eyebrow">ORIGINAL RHYTHM GAME</p>}
         </section>
       )}
       {screen === 'home' && (
@@ -745,6 +755,7 @@ export default function Page() {
                 ['volume', '音乐音量', 0, 1, 0.01, '%'],
                 ['offset', '输入偏移', -250, 250, 1, 'ms'],
                 ['visual', '视觉偏移', -250, 250, 1, 'ms'],
+                ['lineHeight', '判定线位置', 58, 81, 1, '%'],
                 ['speed', '下落速度', 0.65, 2.25, 0.05, '×'],
               ] as const
             ).map(([name, label, min, max, step, unit]) => (
@@ -993,7 +1004,7 @@ export default function Page() {
               ['TAP', '到达判定线时，按下对应轨道。', '●'],
               ['HOLD', '持续按住，等尾端穿过判定线。', '━'],
               ['SLIDE', '按住并划向终点轨道。键盘按住起始键，再按目标键。', '↝'],
-              ['FLICK', '按住触点后快速划动。键盘按 Shift 加轨道键。', '↑'],
+              ['FLICK', '在判定线附近向左或向右短划。键盘按 Shift 加轨道键。', '↔'],
             ].map(([name, tip, icon]) => (
               <article key={name}>
                 <i>{icon}</i>

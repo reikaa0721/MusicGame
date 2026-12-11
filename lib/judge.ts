@@ -3,7 +3,7 @@ import type { TimedNote } from './chart'
 export type Action = {
   t: number
   lane: number
-  input: 'down' | 'up' | 'flick' | 'move'
+  input: 'down' | 'up' | 'flick' | 'move' | 'cancel'
   target?: number
   id: number
 }
@@ -73,10 +73,10 @@ export class Judge {
     if (hold) {
       const note = this.notes[hold.index]
       if (input === 'move' && target !== undefined) hold.position = target
-      if (input === 'up') {
+      if (input === 'up' || input === 'cancel') {
         this.resolve(
           hold.index,
-          t >= note.end - 0.085 && (note.kind !== 'slide' || hold.position === note.to)
+          input !== 'cancel' && t >= note.end - 0.085 && (note.kind !== 'slide' || hold.position === note.to)
             ? hold.grade
             : 'MISS',
           t

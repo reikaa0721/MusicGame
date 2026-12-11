@@ -22,6 +22,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
   const progress = useRef<HTMLDivElement>(null)
   const clock = useRef<AudioClock | null>(null)
   const [status, setStatus] = useState<'ready' | 'loading' | 'playing' | 'paused' | 'error'>('ready')
+  const [countdown, setCountdown] = useState(0)
   const [issue, setIssue] = useState('')
   const statusRef = useRef(status)
   const judge = useRef(new Judge(timeChart(chart)))
@@ -35,6 +36,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     setStatus(next)
   }
   async function play() {
+    const resuming = statusRef.current === 'paused'
     transition('loading')
     try {
       if (!clock.current) {
@@ -46,6 +48,19 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           return
         }
         clock.current = new AudioClock(buffer, context, settings.volume)
+      }
+      if (resuming) {
+        for (const count of [3, 2, 1]) {
+          setCountdown(count)
+          await new Promise((resolve) => setTimeout(resolve, 60000 / chart.tempo[0].bpm))
+          if (!canvas.current) return
+          if (document.hidden || document.visibilityState === 'hidden') {
+            setCountdown(0)
+            transition('paused')
+            return
+          }
+        }
+        setCountdown(0)
       }
       await clock.current.play()
       if (!canvas.current || !clock.current) return
@@ -126,7 +141,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       bottom = Math.min(width * 0.81, height * 1.42)
       center = width * 0.5
       horizon = height * 0.02
-      line = height * 0.81
+      const safeBottom = parseFloat(getComputedStyle(surface.parentElement!).paddingBottom) || 0
+      line = Math.min(height * settings.lineHeight / 100, height - safeBottom - 44)
       runway = ctx.createLinearGradient(0, 0, 0, height)
       runway.addColorStop(0, '#170b31c7')
       runway.addColorStop(0.7, '#0f0d29ee')
@@ -281,7 +297,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           ctx.fillStyle = '#fff0f9'
           ctx.textAlign = 'center'
           ctx.font = 'bold 16px system-ui'
-          ctx.fillText('↑', planeX(note.lane + 0.5, p), planeY(p) - 8)
+          ctx.fillText('↔', planeX(note.lane + 0.5, p), planeY(p) - 8)
         }
       }
       for (let lane = 0; lane < 4; lane++) {
@@ -393,6 +409,12 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       if (current) send('up', current.lane, e.pointerId, undefined, e.timeStamp)
       controls.delete(e.pointerId)
     }
+    function pointerCancel(e: PointerEvent) {
+      const current = controls.get(e.pointerId)
+      if (!current) return
+      send('cancel', current.lane, e.pointerId, undefined, e.timeStamp)
+      controls.delete(e.pointerId)
+    }
     function keyDown(e: KeyboardEvent) {
       if (e.code === 'Escape') {
         pause()
@@ -432,8 +454,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     surface.addEventListener('pointerdown', pointerDown)
     surface.addEventListener('pointermove', pointerMove)
     surface.addEventListener('pointerup', pointerUp)
-    surface.addEventListener('pointercancel', pointerUp)
-    surface.addEventListener('lostpointercapture', pointerUp)
+    surface.addEventListener('pointercancel', pointerCancel)
+    surface.addEventListener('lostpointercapture', pointerCancel)
     window.addEventListener('keydown', keyDown)
     window.addEventListener('keyup', keyUp)
     window.addEventListener('blur', pause)
@@ -448,8 +470,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       surface.removeEventListener('pointerdown', pointerDown)
       surface.removeEventListener('pointermove', pointerMove)
       surface.removeEventListener('pointerup', pointerUp)
-      surface.removeEventListener('pointercancel', pointerUp)
-      surface.removeEventListener('lostpointercapture', pointerUp)
+      surface.removeEventListener('pointercancel', pointerCancel)
+      surface.removeEventListener('lostpointercapture', pointerCancel)
       window.removeEventListener('keydown', keyDown)
       window.removeEventListener('keyup', keyUp)
       window.removeEventListener('blur', pause)
@@ -481,12 +503,12 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
               {status === 'paused'
                 ? '讯号已暂停'
                 : status === 'loading'
-                  ? '正在加载音频'
+                  ? countdown || '正在加载音频'
                   : status === 'error'
                     ? '音频连接失败'
                     : track.name}
             </h2>
-            {status === 'ready' && <p>音符到达判定线时触击 · 键盘 D F J K</p>}
+            {status === 'ready' && <p>音符到线时触击 · ↔ 在轨道内向左右短划 · 键盘 D F J K</p>}
             {status === 'error' && <p>{issue}</p>}
             <div className="button-line">
               {status !== 'loading' && (

@@ -110,7 +110,7 @@ input[type='file'][hidden] {
   isolation: isolate;
   width: 100%;
   height: 100vh;
-  height: 100dvh;
+  height: var(--visible-height, 100dvh);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -809,6 +809,7 @@ input[type='file'][hidden] {
   isolation: isolate;
   touch-action: none;
 }
+.stage { padding-bottom: env(safe-area-inset-bottom, 0px); }
 .stage canvas {
   width: 100%;
   height: 100%;
