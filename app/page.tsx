@@ -813,6 +813,8 @@ export default function Page() {
               </select>
             </label>
             <div className="button-line">
+              <button onClick={() => void begin({ beats: 16, tempo: [{ beat: 0, bpm: track.bpm }],
+                notes: Array.from({ length: 12 }, (_, i) => ({ beat: i + 2, lane: i % 4, kind: 'tap' })) }, true, 'settings')}>试玩判定线</button>
               <button onClick={() => void fullscreen()}>切换全屏</button>
               <button onClick={() => void install()}>安装到主屏幕</button>
               <button onClick={() => saveSettings({ ...defaults, theme: settings.theme })}>
@@ -821,7 +823,7 @@ export default function Page() {
             </div>
             <p className="notice">{message}</p>
           </div>
-          <Calibration onApply={(offset) => saveSettings({ ...settings, offset })} />
+          <Calibration key={settings.output} offset={settings.offset} onApply={(offset) => saveSettings({ ...settings, offset })} />
         </section>
       )}
       {screen === 'profile' && (

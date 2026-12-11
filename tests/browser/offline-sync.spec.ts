@@ -52,6 +52,10 @@ test('an offline full-song run with a reserved ticket syncs after reconnection',
     await expect
       .poll(async () => (await request('/api/me')).data.profile?.plays, { timeout: 14000 })
       .toBe(1)
+    await context.setOffline(true)
+    await context.setOffline(false)
+    await page.waitForResponse(response => response.url().endsWith('/api/me'))
+    expect((await request('/api/me')).data.profile.plays).toBe(1)
     expect((await request('/api/me')).data.profile.records['ignition:0'].score).toBe(0)
     expect(
       await page.evaluate(() => JSON.parse(localStorage.getItem('starwave-pending') ?? '[]'))

@@ -53,9 +53,9 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       if (resuming) {
         for (const count of [3, 2, 1]) {
           setCountdown(count)
-          await new Promise((resolve) => setTimeout(resolve, 60000 / chart.tempo[0].bpm))
+          await new Promise((resolve) => setTimeout(resolve, 60000 / (chart.tempo.filter(point => point.beat <= timeBeat(chart.tempo, clock.current?.position ?? 0)).at(-1)?.bpm ?? track.bpm)))
           if (!canvas.current) return
-          if (document.hidden || document.visibilityState === 'hidden') {
+          if (document.hidden || matchMedia('(orientation: portrait) and (max-width: 1100px)').matches) {
             setCountdown(0)
             transition('paused')
             return
@@ -105,6 +105,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     const accent = palettes[track.theme]
     const touch = matchMedia('(pointer: coarse)').matches
     const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const firstFlick = judge.current.notes.find(note => note.kind === 'flick')?.time
+    const showFlickHint = touch && !localStorage.getItem('starwave-side-flick')
     const lanePulse = [-10, -10, -10, -10]
     const trails = Array.from({ length: 4 }, () => ({ t: -10, dx: 0, dy: 0 }))
     const keysDown = new Set<string>()
@@ -356,6 +358,11 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.font = '700 10px system-ui'
         ctx.fillText('C O M B O', width / 2, height * 0.36)
       }
+      if (showFlickHint && firstFlick !== undefined && time > firstFlick - 1.3 && time < firstFlick) {
+        ctx.fillStyle = '#ffcee4'
+        ctx.font = 'bold 14px system-ui'
+        ctx.fillText('‹  横向短划  ›', center, line + 35)
+      }
       const feedback = judgeState.feedback
       const currentBeatTime = calibratedTime(time, settings.offset)
       if (feedback && currentBeatTime - feedback.t < 0.42) {
@@ -440,6 +447,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         trail.dx = (e.clientX - current.x) / travel
         trail.dy = (e.clientY - current.y) / travel
         send('flick', current.lane, e.pointerId, undefined, e.timeStamp)
+        if (showFlickHint && !current.flicked) localStorage.setItem('starwave-side-flick', '1')
         current.flicked = true
       }
     }

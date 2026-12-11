@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export default function Calibration({ onApply }: { onApply: (offset: number) => void }) {
+export default function Calibration({ onApply, offset }: { offset: number; onApply: (offset: number) => void }) {
   const [samples, setSamples] = useState<number[]>([])
   const [running, setRunning] = useState(false)
+  const lastBeat = useRef(-1)
   const clock = useRef<{
     audio: AudioContext
     start: number
@@ -38,6 +39,7 @@ export default function Calibration({ onApply }: { onApply: (offset: number) => 
       }
     }
     clock.current = { audio, start, timer: setInterval(schedule, 60) }
+    lastBeat.current = -1
     setSamples([])
     setRunning(true)
   }
@@ -56,8 +58,10 @@ export default function Calibration({ onApply }: { onApply: (offset: number) => 
               const current = clock.current
               if (current) {
                 const elapsed = current.audio.currentTime - current.start
-                if (elapsed > -0.2)
-                  setSamples((previous) => [
+                const beat = Math.round(elapsed / 0.6)
+                if (elapsed <= -0.2 || beat === lastBeat.current) return
+                lastBeat.current = beat
+                setSamples((previous) => [
                     ...previous.slice(-7),
                     Math.round((elapsed - Math.round(elapsed / 0.6) * 0.6) * 1000),
                   ])
@@ -77,7 +81,7 @@ export default function Calibration({ onApply }: { onApply: (offset: number) => 
             setRunning(false)
           }}
         >
-          应用 {result} ms
+          当前 {offset} ms → 应用 {result} ms
         </button>
       )}
     </article>

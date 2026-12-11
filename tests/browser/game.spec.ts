@@ -156,7 +156,7 @@ test('mobile real browser CDP touches, blur interruption and audio transport rec
       { x: 623, y: 320, id: 4 },
     ],
   })
-  await expect(page.locator('canvas')).toHaveAttribute('data-pointers', '4')
+  await expect(page.locator('canvas[aria-label]')).toHaveAttribute('data-pointers', '4')
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await capture(page, 'mobile-game')
   await page.setViewportSize({ width: 390, height: 844 })

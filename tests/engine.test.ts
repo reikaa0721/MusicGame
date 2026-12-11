@@ -142,3 +142,18 @@ test('a calibrated replay reconstructs grades from raw audio timestamps', () => 
   }
   assert.equal(replayChart(chart, calibrated, 9).score, 1_000_000)
 })
+
+test('canceling just one of four fingers releases its hold without awarding the tail', () => {
+  const chord: Chart = { beats: 8, tempo: [{beat:0,bpm:120}], notes: [0,1,2,3].map(lane => ({
+    beat: 2, lane, kind: 'hold', length: 2,
+  })) }
+  const events: Action[] = [0,1,2,3].map(lane => ({t:1,lane,id:lane+1,input:'down'}))
+  events.push({t:1.96,lane:1,id:2,input:'cancel'})
+  const judge = new Judge(timeChart(chord))
+  events.forEach(event => judge.input(event))
+  assert.equal(judge.active.size,3)
+  judge.advance(4)
+  assert.equal(judge.counts.PERFECT,3)
+  assert.equal(judge.counts.MISS,1)
+  assert.deepEqual(judge.result(),replayChart(chord,{...payload,actions:events},4))
+})
