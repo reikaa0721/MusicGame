@@ -1,0 +1,37 @@
+name: Full library playthrough
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  song:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        song: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Play every note at normal speed in all three arrangements
+        env:
+          SONG: ${{ matrix.song }}
+        run: |
+          npm run start > /tmp/game.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl -fsS http://localhost:3000 > /dev/null; then break; fi
+            sleep 1
+          done
+          SOAK_FROM=$((SONG*3)) SOAK_TO=$((SONG*3+3)) SOAK_OUTPUT=artifacts/replay-$SONG.ndjson npm run soak
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: replay-${{ matrix.song }}
+          path: artifacts/replay-*.ndjson
