@@ -18,6 +18,7 @@ type Props = {
 
 export default function Game({ track, chart, settings, finish, quit, restart }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const scenery = useRef<HTMLCanvasElement>(null)
   const hud = useRef<HTMLDivElement>(null)
   const progress = useRef<HTMLDivElement>(null)
   const clock = useRef<AudioClock | null>(null)
@@ -84,6 +85,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
   useEffect(() => {
     const surface = canvas.current!
     const ctx = surface.getContext('2d', { alpha: true })!
+    const backdrop = scenery.current!
+    const sceneryCtx = backdrop.getContext('2d')!
     const controls = new Map<
       number,
       {
@@ -127,7 +130,6 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       if (size.width < size.height && size.width <= 1100) pause()
     })
     changes.observe(surface)
-    let runway: CanvasGradient
     let edge: CanvasGradient
     let flare: CanvasGradient
     let road: Path2D
@@ -144,7 +146,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       horizon = height * 0.02
       const safeBottom = parseFloat(getComputedStyle(surface.parentElement!).paddingBottom) || 0
       line = Math.min(height * settings.lineHeight / 100, height - safeBottom - 44)
-      runway = ctx.createLinearGradient(0, 0, 0, height)
+      const runway = sceneryCtx.createLinearGradient(0, 0, 0, height)
       runway.addColorStop(0, '#170b31c7')
       runway.addColorStop(0.7, '#0f0d29ee')
       runway.addColorStop(1, '#1d1235ec')
@@ -170,6 +172,15 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         path.moveTo(planeX(lane, 0), horizon)
         path.lineTo(planeX(lane, 1.34), planeY(1.34))
       }
+      backdrop.width = surface.width
+      backdrop.height = surface.height
+      sceneryCtx.setTransform(scale, 0, 0, scale, 0, 0)
+      sceneryCtx.fillStyle = budget ? runway : '#100b26e6'
+      sceneryCtx.fill(road)
+      sceneryCtx.strokeStyle = accent
+      sceneryCtx.stroke(borders)
+      sceneryCtx.strokeStyle = '#8374af85'
+      sceneryCtx.stroke(dividers)
     }
     function send(
       input: Action['input'],
@@ -237,8 +248,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       const intense = [2, 4, 6].includes(Math.floor(beat / 32))
       if (last && statusRef.current === 'playing' && now - last > 23) slowFrames++
       last = now
-      if (now - checkedAt >= 1250) {
-        if (slowFrames > 10 && budget > 0) budget--
+      if (now - checkedAt >= 650) {
+        if (slowFrames > 4 && budget > 0) budget--
         slowFrames = 0
         checkedAt = now
       }
@@ -246,15 +257,10 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       if (budget && !reduceMotion && pulse > 0.08) {
         ctx.globalAlpha = pulse * (intense ? 0.22 : 0.09)
         ctx.fillStyle = edge
-        ctx.fillRect(0, 0, width, height)
+        ctx.fillRect(0, 0, width * 0.23, height)
+        ctx.fillRect(width * 0.77, 0, width * 0.23, height)
         ctx.globalAlpha = 1
       }
-      ctx.fillStyle = budget ? runway : '#100b26e6'
-      ctx.fill(road)
-      ctx.strokeStyle = accent
-      ctx.stroke(borders)
-      ctx.strokeStyle = '#8374af85'
-      ctx.stroke(dividers)
       const approach = 1.8 / settings.speed
       const here = distance(visual)
       const position = (point: number) => Math.pow(Math.max(0, 1 - (point - here) / approach), 1.55)
@@ -295,11 +301,11 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           across(lane, end, color, 3)
         }
         if (budget > 2) {
-          ctx.shadowColor = color
-          ctx.shadowBlur = 10
+          ctx.globalAlpha = 0.22
+          across(note.lane, p, color, Math.max(4, p * 19))
+          ctx.globalAlpha = 1
         }
         across(note.lane, p, color, Math.max(2, p * 12))
-        ctx.shadowBlur = 0
         across(note.lane, p, '#fff4ff', Math.max(1, p * 1.7))
         if (note.kind === 'flick') {
           ctx.fillStyle = '#fff0f9'
@@ -515,6 +521,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
   return (
     <section className="stage" aria-label="游戏舞台" onContextMenu={(event) => event.preventDefault()}>
       <canvas ref={canvas} aria-label="四轨节奏游玩区域" />
+      <canvas ref={scenery} aria-hidden="true" className="stage-scenery" />
       <div className="game-top">
         <button onClick={status === 'playing' ? pause : quit}>
           {status === 'playing' ? 'Ⅱ 暂停' : '‹ 退出'}
