@@ -2,18 +2,43 @@ export class AudioClock {
   private context: AudioContext
   private source?: AudioBufferSourceNode
   private gain: GainNode
+  private hitSamples: AudioBuffer[]
+  private hitGain: GainNode
   private started = 0
   private offset = 0
   private disposed = false
   constructor(
     readonly buffer: AudioBuffer,
     context: AudioContext,
-    volume: number
+    volume: number,
+    hitVolume = 0.45
   ) {
     this.context = context
+    this.hitGain = context.createGain()
+    this.hitGain.gain.value = hitVolume
+    this.hitGain.connect(context.destination)
+    // Synthesize two short percussion samples once, outside the input path.
+    this.hitSamples = [840, 1260].map(frequency => {
+      const sample = context.createBuffer(1, Math.ceil(context.sampleRate * 0.055), context.sampleRate)
+      const data = sample.getChannelData(0)
+      for (let i = 0; i < data.length; i++) {
+        const t = i / context.sampleRate
+        data[i] = Math.min(1, t * 1800) * Math.exp(-115 * t) *
+          (0.42 * Math.sin(2 * Math.PI * frequency * t) + 0.18 * Math.sin(2 * Math.PI * 2.71 * frequency * t))
+      }
+      return sample
+    })
     this.gain = context.createGain()
     this.gain.gain.value = volume
     this.gain.connect(context.destination)
+  }
+  hit(bright: boolean) {
+    if (!this.hitGain.gain.value || this.disposed) return
+    const source = this.context.createBufferSource()
+    source.buffer = this.hitSamples[Number(bright)]
+    source.connect(this.hitGain)
+    source.onended = () => source.disconnect()
+    source.start()
   }
   get state() {
     return this.context.state
@@ -41,6 +66,7 @@ export class AudioClock {
     this.disposed = true
     this.pause()
     this.gain.disconnect()
+    this.hitGain.disconnect()
   }
 }
 

@@ -58,17 +58,17 @@ export default function Calibration({ onApply }: { onApply: (offset: number) => 
                 const elapsed = current.audio.currentTime - current.start
                 if (elapsed > -0.2)
                   setSamples((previous) => [
-                    ...previous.slice(-11),
+                    ...previous.slice(-7),
                     Math.round((elapsed - Math.round(elapsed / 0.6) * 0.6) * 1000),
                   ])
               }
             }}
           >
-            跟拍 {samples.length}/12
+            跟拍 {samples.length}/8
           </button>
         )}
       </div>
-      {samples.length >= 5 && (
+      {samples.length >= 8 && (
         <button
           className="primary"
           onClick={() => {

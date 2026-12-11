@@ -77,6 +77,8 @@ test('audio transport uses context time and resumes at the exact paused offset',
   const starts: number[] = []
   const context = {
     currentTime: 10,
+    sampleRate: 44100,
+    createBuffer: (_: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
     createGain: () => ({ gain: { value: 0 }, connect() {}, disconnect() {} }),
     createBufferSource: () => ({
       connect() {},

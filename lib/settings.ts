@@ -6,6 +6,7 @@ export const outputs = {
 export type Output = keyof typeof outputs
 export const defaults = {
   volume: 0.8,
+  hitVolume: 0.45,
   offset: 0,
   visual: 0,
   lineHeight: 72,
@@ -27,6 +28,7 @@ export function restoreSettings(value: Partial<Settings>): Settings {
       : defaults.output
   return {
     volume: number(value.volume, 0, 1, defaults.volume),
+    hitVolume: number(value.hitVolume, 0, 1, defaults.hitVolume),
     offset,
     visual: number(value.visual, -250, 250, 0),
     lineHeight: number(value.lineHeight, 58, 81, defaults.lineHeight),

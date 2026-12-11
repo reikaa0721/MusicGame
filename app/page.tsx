@@ -753,6 +753,7 @@ export default function Page() {
             {(
               [
                 ['volume', '音乐音量', 0, 1, 0.01, '%'],
+                ['hitVolume', '打击音量', 0, 1, 0.01, '%'],
                 ['offset', '输入偏移', -250, 250, 1, 'ms'],
                 ['visual', '视觉偏移', -250, 250, 1, 'ms'],
                 ['lineHeight', '判定线位置', 58, 81, 1, '%'],
@@ -770,7 +771,7 @@ export default function Page() {
                   onChange={(e) => saveSettings({ ...settings, [name]: Number(e.target.value) })}
                 />
                 <output>
-                  {name === 'volume' ? Math.round(settings[name] * 100) : settings[name]}
+                  {name === 'volume' || name === 'hitVolume' ? Math.round(settings[name] * 100) : settings[name]}
                   {unit}
                 </output>
               </label>

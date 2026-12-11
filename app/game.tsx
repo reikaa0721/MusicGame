@@ -47,7 +47,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           transition('error')
           return
         }
-        clock.current = new AudioClock(buffer, context, settings.volume)
+        clock.current = new AudioClock(buffer, context, settings.volume, settings.hitVolume)
       }
       if (resuming) {
         for (const count of [3, 2, 1]) {
@@ -103,6 +103,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     const touch = matchMedia('(pointer: coarse)').matches
     const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
     const lanePulse = [-10, -10, -10, -10]
+    const trails = Array.from({ length: 4 }, () => ({ t: -10, dx: 0, dy: 0 }))
     const keysDown = new Set<string>()
     const judgeState = judge.current
     const duration = beatTime(chart.tempo, chart.beats)
@@ -183,8 +184,15 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       const t = Math.max(inputs.current[inputs.current.length - 1]?.t ?? 0, clock.current.position - lag)
       const action = { input, lane, t, id, ...(target === undefined ? {} : { target }) }
       if (input === 'down' || input === 'flick') lanePulse[lane] = clock.current.position
+      const priorFeedback = judgeState.feedback
+      const wasHolding = judgeState.active.has(id)
       inputs.current.push(action)
       judgeState.input({ ...action, t: calibratedTime(t, settings.offset) })
+      const feedback = judgeState.feedback
+      if ((!wasHolding && judgeState.active.has(id)) ||
+          (feedback && feedback !== priorFeedback && feedback.grade !== 'MISS')) {
+        clock.current.hit(input === 'flick' || input === 'up')
+      }
     }
     function laneAt(x: number) {
       return Math.max(0, Math.min(3, Math.floor(((x - center + bottom / 2) * 4) / bottom)))
@@ -310,12 +318,29 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           ctx.fillRect(left + 3, line - 63, right - left - 6, 83)
           ctx.globalAlpha = 1
         }
+        const trail = trails[lane]
+        const life = 1 - (time - trail.t) / 0.18
+        if (life > 0 && !reduceMotion) {
+          const x = (left + right) / 2
+          ctx.strokeStyle = '#ffa3d4'
+          ctx.globalAlpha = life
+          ctx.lineWidth = 2 + life * 3
+          ctx.beginPath()
+          ctx.moveTo(x, line)
+          ctx.lineTo(x + trail.dx * 38, line + trail.dy * 38)
+          ctx.stroke()
+          ctx.globalAlpha = ctx.lineWidth = 1
+        }
         across(lane, 1, '#efe7ff', 2)
         across(lane, 1.2, '#7a699b70', 1)
         ctx.font = '600 15px system-ui'
         ctx.textAlign = 'center'
         ctx.fillStyle = '#b7a6e2'
         ctx.fillText(touch ? '◇' : 'DFJK'[lane], planeX(lane + 0.5, 1.13), planeY(1.13))
+      }
+      for (const hold of judgeState.active.values()) {
+        across(hold.position, 1, '#78fff0', 8)
+        across(hold.position, 1, '#ffffff', 2)
       }
       if (judgeState.combo > 0) {
         ctx.textAlign = 'center'
@@ -335,9 +360,13 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.fillStyle = feedback.grade === 'MISS' ? '#ff85a5' : '#e5d0ff'
         ctx.textAlign = 'center'
         ctx.font = '800 italic 18px system-ui'
-        ctx.fillText(feedback.grade, x, y - 22 - age * 43)
+        ctx.fillText(feedback.grade, x, y + 22 + age * 12)
         if (feedback.grade !== 'MISS') {
-          for (let i = 0; i < 3 + budget * 4; i++) {
+          ctx.strokeStyle = '#fff0cd'
+          ctx.beginPath()
+          ctx.ellipse(x, y, 9 + age * 65, 3 + age * 22, 0, 0, 2 * Math.PI)
+          ctx.stroke()
+          for (let i = 0; i < (reduceMotion ? 0 : 3 + budget * 2); i++) {
             const theta = i * 2.399
             ctx.fillRect(
               x + Math.cos(theta) * age * 170,
@@ -400,6 +429,10 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       current.lastY = e.clientY
       current.lastTime = e.timeStamp
       if (!current.flicked && travel > 21 && velocity > 0.2) {
+        const trail = trails[current.lane]
+        trail.t = clock.current?.position ?? 0
+        trail.dx = (e.clientX - current.x) / travel
+        trail.dy = (e.clientY - current.y) / travel
         send('flick', current.lane, e.pointerId, undefined, e.timeStamp)
         current.flicked = true
       }
