@@ -56,8 +56,8 @@ export default function Editor({
   const columns = 32
   const interval = columns * grid
   const notesByPosition = useMemo(
-    () => new Map(chart.notes.map((note) => [`${note.lane}/${note.beat}`, note])),
-    [chart.notes]
+    () => new Map(chart.notes.map((note) => [`${note.lane}/${Math.round((note.beat-start)/grid)}`, note])),
+    [chart.notes, start, grid]
   )
   const url = '/audio/' + track.id + '.mp3'
   useEffect(() => {
@@ -95,7 +95,7 @@ export default function Editor({
   }, [chart.tempo, start, wave, interval, contentForm])
   function change(column: number, lane: number) {
     const beat = start + column * grid
-    const existing = notesByPosition.get(`${lane}/${beat}`)
+    const existing = notesByPosition.get(`${lane}/${column}`)
     try {
       setChart(
         parseChart({
@@ -368,7 +368,7 @@ export default function Editor({
               <div className="editor-row" key={lane}>
                 {Array.from({ length: columns }, (_, column) => {
                   const beat = start + column * grid
-                  const note = notesByPosition.get(`${lane}/${beat}`)
+                  const note = notesByPosition.get(`${lane}/${column}`)
                   return (
                     <button
                       key={column}
@@ -378,7 +378,7 @@ export default function Editor({
                       disabled={beat >= chart.beats}
                       onClick={() => change(column, lane)}
                     >
-                      {note ? { tap: '●', hold: '━', slide: '↝', flick: '↑' }[note.kind] : ''}
+                      {note ? { tap: '●', hold: '━', slide: '↝', flick: '↔' }[note.kind] : ''}
                     </button>
                   )
                 })}

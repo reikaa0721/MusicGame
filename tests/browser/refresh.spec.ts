@@ -16,7 +16,7 @@ test('60 Hz and 120 Hz simulated renderer scheduling preserves judgments', async
         AudioBufferSourceNode.prototype.start = function (
           ...args: Parameters<AudioBufferSourceNode['start']>
         ) {
-          Object.assign(window, { clockProbe: { context: this.context, start: args[0] ?? 0 } })
+          if ((this.buffer?.duration ?? 0) > 1) Object.assign(window, { clockProbe: { context: this.context, start: args[0] ?? 0 } })
           play.apply(this, args)
         }
       }, frequency)

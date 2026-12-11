@@ -182,7 +182,7 @@ test('four simultaneous touch inputs register against actual Web Audio time', as
     AudioBufferSourceNode.prototype.start = function (
       ...args: Parameters<AudioBufferSourceNode['start']>
     ) {
-      Object.assign(window, { testAudio: { context: this.context, start: args[0] ?? 0 } })
+      if ((this.buffer?.duration ?? 0) > 1) Object.assign(window, { testAudio: { context: this.context, start: args[0] ?? 0 } })
       play.apply(this, args)
     }
   })
@@ -283,7 +283,7 @@ test('touch hold, changing slide lane and directional flick use separate input s
       AudioBufferSourceNode.prototype.start = function (
         ...args: Parameters<AudioBufferSourceNode['start']>
       ) {
-        Object.assign(window, { gestureClock: { context: this.context, start: args[0] ?? 0 } })
+        if ((this.buffer?.duration ?? 0) > 1) Object.assign(window, { gestureClock: { context: this.context, start: args[0] ?? 0 } })
         start.apply(this, args)
       }
     })
@@ -321,19 +321,19 @@ test('touch hold, changing slide lane and directional flick use separate input s
         touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 4 }],
       })
     await at(0.98)
-    await contact('touchStart', 240, 339)
+    await contact('touchStart', 240, 280)
     await at(2.03)
     await contact('touchEnd')
     await at(2.98)
-    await contact('touchStart', 380, 339)
+    await contact('touchStart', 380, 280)
     await at(3.6)
-    await contact('touchMove', 532, 339)
+    await contact('touchMove', 532, 280)
     await at(4.03)
     await contact('touchEnd')
     await at(4.87)
-    await contact('touchStart', 672, 339)
+    await contact('touchStart', 672, 280)
     await at(4.98)
-    await contact('touchMove', 672, 265)
+    await contact('touchMove', 620, 280)
     await contact('touchEnd')
     await expect(page.getByRole('heading', { name: '演奏完成' })).toBeVisible({ timeout: 6000 })
     await expect(

@@ -2,28 +2,22 @@
 
 《星潮回路》是一款以手机横屏为主的原创四轨节奏游戏。第七环轨城失联后，四位操作员循着残留的旋律寻找归航坐标。
 
-## 开发
+[打开 Vercel 正式站](https://starwave-circuit.vercel.app) · [GitHub 源码](https://github.com/reikaa0721/MusicGame)
 
-需要 Node.js 24 和 npm。游客演奏可以直接运行。账号、云存档、排行榜和管理员发布使用 PostgreSQL。
+## 开始游玩
 
-```sh
-npm ci
-cp .env.example .env.local
-npm run migrate
-npm run dev
-```
+手机横屏打开，进入「开始演奏」。13 首完整曲目各有三个难度，共 39 张谱面。选曲时点「试听」可播放 14 秒代表段落，点「离线」可提前下载。先体验旋律向客席曲《ELEVATE》、钢琴碎拍《i++》或琴鼓合奏《LED》。
 
-开发地址为 http://localhost:3000。Web Audio 需要通过用户交互启动。
+在 iPhone 的判定线附近向左或向右短划即可完成 Flick。想隐藏 Safari 工具栏，可从分享菜单选择「添加到主屏幕」，再从图标启动。设置中可以抬高判定线、调整打击音量，并为扬声器、有线耳机和蓝牙分别校准输入偏移。
 
 | 操作 | 触屏 | 键盘 |
 | --- | --- | --- |
-| Tap | 音符抵达底部时点击轨道 | D、F、J、K |
+| Tap | 音符到达判定线时点击轨道 | D、F、J、K |
 | Hold | 按到尾端通过判定线 | 持续按键 |
 | Slide | 按住并划向尾端轨道 | 按住起始键，轻按目标键 |
-| Flick | 在判定线附近快速划动 | Shift 加对应轨道键 |
+| Flick | 在轨道内向左或向右短划 | Shift 加对应轨道键 |
 | 暂停 | 点击舞台左上角 | Escape |
 
-[打开 Vercel 正式站](https://starwave-circuit.vercel.app) · [GitHub 源码](https://github.com/reikaa0721/MusicGame)
 
 ## 游戏截图
 
@@ -31,9 +25,9 @@ npm run dev
 
 ![正式站移动端演奏画面](docs/screenshots/game-landscape.webp)
 
-## 首发曲库
+## 曲库
 
-每首曲目可选 NORMAL、HARD 和 EXPERT。10 首曲目均可完整演奏。
+每首曲目可选 NORMAL、HARD 和 EXPERT。前十首为程序化原创曲，后三首为授权客席录音。
 
 | 曲目 | 曲风 | BPM | 时长 |
 | --- | --- | ---: | ---: |
@@ -47,6 +41,22 @@ npm run dev
 | GLASS ORBIT · 玻璃轨道 | Electronic | 128 | 2:00 |
 | POLARIS · 北极星来信 | Artcore | 160 | 1:36 |
 | RETURN VECTOR · 归航矢量 | Future Bass | 152 | 1:41 |
+| ELEVATE · Fupi | Melodic Electronic | 174 | 2:41 |
+| i++ · Gichco | Glitch Drum & Bass | 160 | 3:48 |
+| LED · ClaytonMM | Piano Groove | 120 | 1:32 |
+
+## 开发
+
+需要 Node.js 24 和 npm。游客演奏可以直接运行。账号、云存档、排行榜和管理员发布使用 PostgreSQL。
+
+```sh
+npm ci
+cp .env.example .env.local
+npm run migrate
+npm run dev
+```
+
+开发地址为 http://localhost:3000。Web Audio 需要通过用户交互启动。
 
 ## 架构
 
@@ -84,4 +94,4 @@ Playwright 默认检查 http://127.0.0.1:3000，可用 `BASE_URL` 改用指定�
 
 ## 素材
 
-音乐由 [原始合成器脚本](scripts/compose.py) 渲染，包含完整的 64 小节结构。角色与封面为项目生成的原创图像。详见 [素材与设计参考](docs/assets.md)。
+十首原创曲均为 64 小节。三首客席录音的发布页、许可和署名见素材清单。新增封面依据各曲频谱绘制。[原创合成器](scripts/compose.py) · [音乐授权与美术来源](docs/assets.md)
