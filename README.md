@@ -26,7 +26,7 @@
 
 [移动端横屏主界面](docs/screenshots/rounds/home.webp) · [选曲](docs/screenshots/rounds/library.webp) · [演奏](docs/screenshots/rounds/game.webp) · [结算](docs/screenshots/rounds/result.webp) · [紧凑视口试听](docs/screenshots/rounds/guest.webp) · [角色档案](docs/screenshots/operator-desktop.webp)
 
-![正式站移动端演奏画面](docs/screenshots/rounds/game.webp)
+![正式站谱面工坊四指同按测试，四条轨道同时命中](docs/screenshots/rounds/chord.webp)
 
 ## 曲库
 
