@@ -157,3 +157,31 @@ test('canceling just one of four fingers releases its hold without awarding the 
   assert.equal(judge.counts.MISS,1)
   assert.deepEqual(judge.result(),replayChart(chord,{...payload,actions:events},4))
 })
+
+test('RED SHIFT EXPERT preserves every grade and combo across rendering schedules', () => {
+  const score = chartFor(tracks.find(track => track.id === 'redshift')!, 2)
+  const notes = timeChart(score)
+  const events: Action[] = []
+  notes.forEach((note, index) => {
+    const id = index + 1
+    events.push({t:note.time, lane:note.lane, id, input:'down'})
+    if (note.kind === 'flick') events.push({t:note.time, lane:note.lane, id, input:'flick'})
+    if (note.kind === 'slide') events.push({t:note.end-0.1, lane:note.lane, target:note.to, id, input:'move'})
+    events.push({t:note.end+0.01, lane:note.lane, id, input:'up'})
+  })
+  events.sort((a,b) => a.t-b.t)
+  const duration = beatTime(score.tempo, score.beats)
+  const server = replayChart(score, {...payload, actions:events}, duration)
+  const grades: (string | undefined)[][] = []
+  for (const hz of [30, 47, 60, 120]) {
+    const judge = new Judge(notes)
+    let next = 0
+    for (let frame = 0; frame <= duration + 1; frame += 1/hz) {
+      while (next < events.length && events[next].t <= frame) judge.input(events[next++])
+      judge.advance(frame)
+    }
+    assert.deepEqual(judge.result(), server)
+    grades.push(judge.state)
+  }
+  for (const table of grades) assert.deepEqual(table, grades[0])
+})

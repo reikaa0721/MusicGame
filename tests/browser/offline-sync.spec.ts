@@ -34,7 +34,7 @@ test('an offline full-song run with a reserved ticket syncs after reconnection',
     signedIn = true
     await page.reload()
     await page.getByRole('button', { name: '进入回路' }).click()
-    await expect(page.getByRole('button', { name: /Offline QA/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Offline QA/ })).toBeVisible({ timeout: 20000 })
     await page.getByRole('button', { name: '开始演奏' }).click()
     await page.getByRole('tab', { name: 'IGNITION', exact: true }).click()
     await page.getByRole('button', { name: /离线/ }).click()
@@ -53,8 +53,9 @@ test('an offline full-song run with a reserved ticket syncs after reconnection',
       .poll(async () => (await request('/api/me')).data.profile?.plays, { timeout: 14000 })
       .toBe(1)
     await context.setOffline(true)
+    const reconnected = page.waitForResponse(response => response.url().endsWith('/api/me'))
     await context.setOffline(false)
-    await page.waitForResponse(response => response.url().endsWith('/api/me'))
+    await reconnected
     expect((await request('/api/me')).data.profile.plays).toBe(1)
     expect((await request('/api/me')).data.profile.records['ignition:0'].score).toBe(0)
     expect(

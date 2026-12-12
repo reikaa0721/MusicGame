@@ -18,12 +18,13 @@
 | Flick | 在轨道内向左或向右短划 | Shift 加对应轨道键 |
 | 暂停 | 点击舞台左上角 | Escape |
 
+逐曲成绩、四档画质对照与 iPhone 验证范围见 [六轮更新报告](docs/six-rounds.md)。
 
 ## 游戏截图
 
-[移动端横屏主界面](docs/screenshots/home-landscape.webp) · [选曲](docs/screenshots/library-landscape.webp) · [演奏](docs/screenshots/game-landscape.webp) · [结算](docs/screenshots/result-landscape.webp) · [角色档案](docs/screenshots/operator-desktop.webp)
+[移动端横屏主界面](docs/screenshots/rounds/home.webp) · [选曲](docs/screenshots/rounds/library.webp) · [演奏](docs/screenshots/rounds/game.webp) · [结算](docs/screenshots/rounds/result.webp) · [紧凑视口试听](docs/screenshots/rounds/guest.webp) · [角色档案](docs/screenshots/operator-desktop.webp)
 
-![正式站移动端演奏画面](docs/screenshots/game-landscape.webp)
+![正式站移动端演奏画面](docs/screenshots/rounds/game.webp)
 
 ## 曲库
 
@@ -51,12 +52,10 @@
 
 ```sh
 npm ci
-cp .env.example .env.local
-npm run migrate
 npm run dev
 ```
 
-开发地址为 http://localhost:3000。Web Audio 需要通过用户交互启动。
+启用云端功能时，将 .env.example 复制为 .env.local，填入可访问的 PostgreSQL 连接地址，执行 `npm run migrate` 并重启开发服务器。开发地址为 http://localhost:3000。Web Audio 需要通过用户交互启动。
 
 ## 架构
 
