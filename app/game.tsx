@@ -193,7 +193,14 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       sceneryCtx.fillStyle = budget ? runway : '#100b26e6'
       sceneryCtx.fill(road)
       sceneryCtx.strokeStyle = accent
+      sceneryCtx.save()
+      sceneryCtx.shadowColor = accent
+      sceneryCtx.shadowBlur = 12 * scale
+      sceneryCtx.lineWidth = 2
       sceneryCtx.stroke(borders)
+      sceneryCtx.fillStyle = accent
+      sceneryCtx.fillRect(planeX(0, 1), line - 2, bottom, 4)
+      sceneryCtx.restore()
       sceneryCtx.strokeStyle = '#8374af85'
       sceneryCtx.stroke(dividers)
     }
@@ -271,6 +278,24 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.fillRect(width * 0.77, 0, width * 0.23, height)
         ctx.globalAlpha = 1
       }
+      if (budget && !reduceMotion) {
+        // Particle trails stay outside the playable lanes.
+        ctx.fillStyle = accent
+        for (let i = 0; i < 14 * budget; i++) {
+          const phase = (i * 0.618 + time * (0.18 + (i % 5) * 0.04)) % 1
+          const side = i % 2 ? 1 : -1
+          const spread = width * (0.11 + (i % 13) * 0.024)
+          const x = center + side * (spread + phase * bottom * 0.62)
+          const y = height * phase
+          ctx.globalAlpha = (0.35 + 0.4 * pulse) * Math.sin(phase * Math.PI)
+          ctx.fillRect(x, y, 2, 2)
+          if (i % 3 === 0) {
+            ctx.fillRect(x - 3, y + 0.5, 8, 1)
+            ctx.fillRect(x + 0.5, y - 3, 1, 8)
+          }
+        }
+        ctx.globalAlpha = 1
+      }
       const approach = 1.8 / settings.speed
       const here = distance(visual)
       const position = (point: number) => Math.pow(Math.max(0, 1 - (point - here) / approach), 1.55)
@@ -316,8 +341,18 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
           across(note.lane, p, color, Math.max(4, p * 19))
           ctx.globalAlpha = 1
         }
-        across(note.lane, p, color, Math.max(2, p * 12))
-        across(note.lane, p, '#fff4ff', Math.max(1, p * 1.7))
+        const x = planeX(note.lane, p) + 3
+        const y = planeY(p)
+        const length = planeX(note.lane + 1, p) - x - 3
+        const thickness = Math.max(3, p * 13)
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.roundRect(x, y - thickness / 2, length, thickness, thickness / 3)
+        ctx.fill()
+        ctx.fillStyle = '#240d4255'
+        ctx.fillRect(x + 3, y + thickness * 0.18, length - 6, thickness * 0.28)
+        ctx.fillStyle = '#fffaff'
+        ctx.fillRect(x + 3, y - thickness * 0.36, length - 6, Math.max(1, thickness * 0.27))
         if (note.kind === 'flick') {
           ctx.fillStyle = '#fff0f9'
           ctx.textAlign = 'center'
@@ -353,7 +388,8 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.font = '600 15px system-ui'
         ctx.textAlign = 'center'
         ctx.fillStyle = '#b7a6e2'
-        ctx.fillText(touch ? '◇' : 'DFJK'[lane], planeX(lane + 0.5, 1.13), planeY(1.13))
+        if (time - impacts[lane].time > 0.38)
+          ctx.fillText(touch ? '◇' : 'DFJK'[lane], planeX(lane + 0.5, 1.13), planeY(1.13))
       }
       for (const hold of judgeState.active.values()) {
         across(hold.position, 1, '#78fff0', 8)
@@ -392,6 +428,9 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         if (!miss && !reduceMotion) {
           ctx.globalCompositeOperation = 'lighter'
           ctx.globalAlpha = life
+          ctx.fillStyle = flare
+          ctx.globalAlpha = life * 0.72
+          ctx.fillRect(-radius, -62, radius * 2, 82)
           ctx.strokeStyle = impact.color
           ctx.fillStyle = impact.color
           ctx.lineWidth = 1 + 2 * life
