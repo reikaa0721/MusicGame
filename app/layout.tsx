@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import '@fontsource/barlow-condensed/latin-800-italic.css'
 import './style.css'
 
 export const metadata: Metadata = {
