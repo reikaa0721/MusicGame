@@ -468,6 +468,7 @@ export default function Page() {
       style={
         {
           '--accent': palettes[activeTheme],
+          '--cover': `url('/art/${track.id}.webp')`,
           '--scene': `url("/art/scene-${activeTheme}.webp")`,
           '--sector': `url("/art/sector-${activeTheme}.webp")`,
         } as CSSProperties
@@ -603,7 +604,8 @@ export default function Page() {
       {screen === 'library' && (
         <section className="library inner">
           <div className="song-focus">
-            <div className="album">
+            <div key={track.id} className={'album' + (previewing ? ' listening' : '')}>
+              <div className="record-disc" aria-hidden="true" />
               <img src={'/art/' + track.id + '.webp'} alt={track.title + '封面'} />
               <span>{track.genre}</span>
             </div>

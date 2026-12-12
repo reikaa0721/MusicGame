@@ -1,4 +1,4 @@
-const SHELL = 'starwave-shell-v5'
+const SHELL = 'starwave-shell-v6'
 const DOWNLOADS = 'starwave-downloads-v1'
 const assets = [
   '/',
