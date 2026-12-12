@@ -18,3 +18,7 @@ Next.js、React、React DOM、node-postgres 和 Zod 使用 MIT 许可。PGlite �
 | LED | ClaytonMM | [作者发布页与完整音轨](https://opengameart.org/content/led) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 三首录音均完整转码为 128 kbps MP3，随游戏分发并允许离线缓存。选曲试听播放其中 14 秒。封面按各自录音的频谱绘制；谱面由本项目制作。作者未参与游戏制作。
+
+## 主界面与打击音
+
+《Harbour Lights》为本项目原创的 100 BPM、16 小节循环音乐，包含电钢琴、和弦铺底、低音和鼓组。使用 NumPy 合成并由 FFmpeg 编码，运行 `python scripts/home-theme.py` 可重建 `public/theme.mp3`。选择、返回、确认和结算提示音由 Web Audio 实时合成。演奏打击音使用合成的低频鼓击、短促高频和尾音。

@@ -24,6 +24,7 @@ export class Judge {
   combo = 0
   bestCombo = 0
   feedback: { grade: Grade; lane: number; t: number } | undefined
+  onResolve?: (result: Grade, lane: number, kind: TimedNote['kind']) => void
   constructor(readonly notes: TimedNote[]) {
     this.state = new Array(notes.length)
   }
@@ -33,7 +34,10 @@ export class Judge {
     this.counts[result]++
     this.combo = result === 'MISS' ? 0 : this.combo + 1
     this.bestCombo = Math.max(this.combo, this.bestCombo)
-    this.feedback = { grade: result, lane: this.notes[index].lane, t }
+    const note = this.notes[index]
+    const lane = note.to ?? note.lane
+    this.feedback = { grade: result, lane, t }
+    this.onResolve?.(result, lane, note.kind)
   }
   advance(t: number) {
     for (;;) {

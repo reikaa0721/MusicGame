@@ -111,6 +111,19 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     const trails = Array.from({ length: 4 }, () => ({ t: -10, dx: 0, dy: 0 }))
     const keysDown = new Set<string>()
     const judgeState = judge.current
+    const impacts = Array.from({ length: 4 }, () => ({ time: -1, grade: '', color: '' }))
+    let milestone = -1
+    judgeState.onResolve = (grade, lane, kind) => {
+      const audio = clock.current
+      if (!audio || statusRef.current !== 'playing') return
+      const impact = impacts[lane]
+      impact.time = audio.position
+      impact.grade = grade
+      impact.color = kind === 'flick' ? '#ff77dc' : kind === 'hold' || kind === 'slide' ? '#66ffdf' : '#ffd487'
+      if (grade === 'MISS') return
+      audio.hit(kind !== 'tap')
+      if (judgeState.combo % 50 === 0) milestone = impact.time
+    }
     const duration = beatTime(chart.tempo, chart.beats)
     const noteDistances = judgeState.notes.map((note) => ({
       start: distance(note.time),
@@ -197,15 +210,10 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
       const t = Math.max(inputs.current[inputs.current.length - 1]?.t ?? 0, clock.current.position - lag)
       const action = { input, lane, t, id, ...(target === undefined ? {} : { target }) }
       if (input === 'down' || input === 'flick') lanePulse[lane] = clock.current.position
-      const priorFeedback = judgeState.feedback
       const wasHolding = judgeState.active.has(id)
       inputs.current.push(action)
       judgeState.input({ ...action, t: calibratedTime(t, settings.offset) })
-      const feedback = judgeState.feedback
-      if ((!wasHolding && judgeState.active.has(id)) ||
-          (feedback && feedback !== priorFeedback && feedback.grade !== 'MISS')) {
-        clock.current.hit(input === 'flick' || input === 'up')
-      }
+      if (!wasHolding && judgeState.active.has(id)) clock.current.hit(false)
     }
     function laneAt(x: number) {
       return Math.max(0, Math.min(3, Math.floor(((x - center + bottom / 2) * 4) / bottom)))
@@ -364,33 +372,64 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
         ctx.font = 'bold 14px system-ui'
         ctx.fillText('‹  横向短划  ›', center, line + 35)
       }
-      const feedback = judgeState.feedback
-      const currentBeatTime = calibratedTime(time, settings.offset)
-      if (feedback && currentBeatTime - feedback.t < 0.42) {
-        const age = Math.max(0, currentBeatTime - feedback.t)
-        const x = planeX(feedback.lane + 0.5, 1),
-          y = planeY(1)
-        ctx.globalAlpha = 1 - age / 0.42
-        ctx.fillStyle = feedback.grade === 'MISS' ? '#ff85a5' : '#e5d0ff'
-        ctx.textAlign = 'center'
-        ctx.font = '800 italic 18px system-ui'
-        ctx.fillText(feedback.grade, x, y + 22 + age * 12)
-        if (feedback.grade !== 'MISS') {
-          ctx.strokeStyle = '#fff0cd'
-          ctx.beginPath()
-          ctx.ellipse(x, y, 9 + age * 65, 3 + age * 22, 0, 0, 2 * Math.PI)
-          ctx.stroke()
-          for (let i = 0; i < (reduceMotion ? 0 : 3 + budget * 2); i++) {
-            const theta = i * 2.399
-            ctx.fillRect(
-              x + Math.cos(theta) * age * 170,
-              y + Math.sin(theta) * age * 118,
-              2 + budget,
-              2 + budget
-            )
-          }
-        }
+      if (!reduceMotion && budget && time - milestone < 0.36) {
+        ctx.globalAlpha = 0.65 * (1 - (time - milestone) / 0.36)
+        ctx.fillStyle = edge
+        ctx.fillRect(0, 0, width, height)
         ctx.globalAlpha = 1
+      }
+      for (let lane = 0; lane < impacts.length; lane++) {
+        const impact = impacts[lane]
+        const age = time - impact.time
+        if (age < 0 || age >= 0.38) continue
+        const x = planeX(lane + 0.5, 1)
+        const radius = bottom / 8
+        const life = 1 - age / 0.38
+        const expansion = 1 - life ** 3
+        const miss = impact.grade === 'MISS'
+        ctx.save()
+        ctx.translate(x, line)
+        if (!miss && !reduceMotion) {
+          ctx.globalCompositeOperation = 'lighter'
+          ctx.globalAlpha = life
+          ctx.strokeStyle = impact.color
+          ctx.fillStyle = impact.color
+          ctx.lineWidth = 1 + 2 * life
+          ctx.beginPath()
+          ctx.ellipse(0, 0, radius * (0.25 + expansion), 3 + 14 * expansion, 0, 0, 2 * Math.PI)
+          ctx.stroke()
+          ctx.globalAlpha = life ** 3
+          ctx.beginPath()
+          ctx.moveTo(-radius, 0)
+          ctx.lineTo(-6, -6)
+          ctx.lineTo(0, -42)
+          ctx.lineTo(6, -6)
+          ctx.lineTo(radius, 0)
+          ctx.lineTo(0, 9)
+          ctx.fill()
+          ctx.globalAlpha = life * life
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          for (let i = 0; i < 5 + budget * 4; i++) {
+            const angle = i * 2.4 + lane
+            const dx = Math.cos(angle) * radius
+            const dy = -Math.abs(Math.sin(angle)) * (35 + (i % 4) * 14)
+            ctx.moveTo(dx * expansion, dy * expansion)
+            ctx.lineTo(dx * (expansion + 0.16), dy * (expansion + 0.16))
+          }
+          ctx.stroke()
+        }
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.globalAlpha = Math.min(1, life * 2)
+        ctx.textAlign = 'center'
+        ctx.font = '900 italic ' + Math.min(19, Math.round(radius * 0.32)) + 'px system-ui'
+        ctx.strokeStyle = '#190d30'
+        ctx.lineWidth = 3
+        ctx.fillStyle = miss ? '#ff85a5' : impact.grade === 'PERFECT' ? '#fff9cb' : '#adfaff'
+        const y = 28 + (reduceMotion ? 0 : 7 * life ** 4)
+        ctx.strokeText(impact.grade, 0, y)
+        ctx.fillText(impact.grade, 0, y)
+        ctx.restore()
       }
       if (hud.current && now - shown > 90) {
         shown = now
@@ -512,6 +551,7 @@ export default function Game({ track, chart, settings, finish, quit, restart }: 
     raf = requestAnimationFrame(render)
     return () => {
       cancelAnimationFrame(raf)
+      judgeState.onResolve = undefined
       changes.disconnect()
       clock.current?.dispose()
       clock.current = null

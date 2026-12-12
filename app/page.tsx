@@ -6,6 +6,7 @@ import { guestCredits } from '../lib/catalog'
 import { defaults, outputs, restoreSettings, type Output, type Settings } from '../lib/settings'
 import type { Action, Result } from '../lib/judge'
 import { achievements, earned, type Profile, type RecordEntry } from '../lib/profile'
+import { useMenuAudio } from './menu-audio'
 import Game from './game'
 import Editor from './editor'
 import Calibration from './calibration'
@@ -118,6 +119,7 @@ export default function Page() {
   const [busy, setBusy] = useState(false)
   const ticket = useRef<{ id: string; player: string; reservation?: string } | null>(null)
   const installPrompt = useRef<InstallEvent | null>(null)
+  const menuClick = useMenuAudio(screen, settings)
   const preview = useRef<HTMLAudioElement | null>(null)
   const [previewing, setPreviewing] = useState(false)
   const credit = guestCredits[track.id]
@@ -461,6 +463,7 @@ export default function Page() {
 
   return (
     <main
+      onClickCapture={menuClick}
       className={'shell screen-' + screen}
       style={
         {
@@ -778,7 +781,9 @@ export default function Page() {
             </label>
             {(
               [
-                ['volume', '音乐音量', 0, 1, 0.01, '%'],
+                ['menuVolume', '主界面音乐', 0, 1, 0.01, '%'],
+                ['uiVolume', '菜单音效', 0, 1, 0.01, '%'],
+                ['volume', '演奏音乐', 0, 1, 0.01, '%'],
                 ['hitVolume', '打击音量', 0, 1, 0.01, '%'],
                 ['offset', '输入偏移', -250, 250, 1, 'ms'],
                 ['visual', '视觉偏移', -250, 250, 1, 'ms'],
@@ -797,7 +802,7 @@ export default function Page() {
                   onChange={(e) => saveSettings({ ...settings, [name]: Number(e.target.value) })}
                 />
                 <output>
-                  {name === 'volume' || name === 'hitVolume' ? Math.round(settings[name] * 100) : settings[name]}
+                  {unit === '%' ? Math.round(settings[name] * 100) : settings[name]}
                   {unit}
                 </output>
               </label>

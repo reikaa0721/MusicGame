@@ -1,8 +1,9 @@
-const SHELL = 'starwave-shell-v4'
+const SHELL = 'starwave-shell-v5'
 const DOWNLOADS = 'starwave-downloads-v1'
 const assets = [
   '/',
   '/manifest.webmanifest',
+  '/theme.mp3',
   '/icon-192.png',
   '/icon-512.png',
   ...[
