@@ -100,3 +100,11 @@ Piano 和 Drum & Bass 的节奏细化后，另外复跑两曲的三档难度及�
 - [横屏结算](screenshots/result-landscape.webp)
 - [桌面角色档案](screenshots/operator-desktop.webp)
 - [竖屏降级提示](screenshots/rotation.webp)
+
+## 12 月 12 日视觉更新
+
+三轮修改分别为角色构图与标题（`f7c1c70`）、插画封面与试听唱片（`f7df0e6`）、发光轨道和结算演出（`1779ebe`）。正式站部署为 `dpl_EEpik2e4gdcb7e5kmg4Q9zvihCQh`。
+
+浏览器切到曲库末尾的《LED》时检查了 667 × 300、844 × 390、915 × 412、1080 × 810、1280 × 720 五种视口，返回键、封面、三档难度、演奏、试听、离线和前后切换共十处均在视口内。修复了切歌时背景超出容器导致整页横移的问题。
+
+正式站 Chromium 的 iPhone 横屏模拟中，《RED SHIFT》EXPERT 自动演奏至结算，351 PERFECT、3 GREAT、0 GOOD、0 MISS，得分 997,881。游客测试未上传排行榜。[首页](screenshots/polished/home.webp) · [选曲](screenshots/polished/library.webp) · [试听](screenshots/polished/guest.webp) · [演奏](screenshots/polished/game.webp) · [结算](screenshots/polished/result.webp)

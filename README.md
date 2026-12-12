@@ -24,9 +24,13 @@
 
 ## 游戏截图
 
-[移动端横屏主界面](docs/screenshots/rounds/home.webp) · [选曲](docs/screenshots/rounds/library.webp) · [演奏](docs/screenshots/rounds/game.webp) · [结算](docs/screenshots/rounds/result.webp) · [紧凑视口试听](docs/screenshots/rounds/guest.webp) · [角色档案](docs/screenshots/operator-desktop.webp)
+[移动端横屏主界面](docs/screenshots/polished/home.webp) · [选曲](docs/screenshots/polished/library.webp) · [演奏](docs/screenshots/polished/game.webp) · [结算](docs/screenshots/polished/result.webp) · [紧凑视口试听](docs/screenshots/polished/guest.webp) · [角色档案](docs/screenshots/operator-desktop.webp)
 
-![正式站谱面工坊四指同按测试，四条轨道同时命中](docs/screenshots/rounds/chord.webp)
+![角色主界面](docs/screenshots/polished/home.webp)
+
+![ELEVATE 横屏试听](docs/screenshots/polished/guest.webp)
+
+![RED SHIFT 演奏实景](docs/screenshots/polished/game.webp)
 
 ## 曲库
 
